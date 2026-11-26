@@ -98,3 +98,18 @@ class RegisteredSchema(models.Model):
 def _canonical(value: object) -> str:
     """Return JSON text that is equal only for identical JSON values."""
     return json.dumps(value, sort_keys=True)
+
+
+class Record(models.Model):
+    """A record of a schema-validated data object."""
+
+    schema = models.ForeignKey(
+        RegisteredSchema,
+        on_delete=models.PROTECT,
+        help_text="The schema that this record conforms to.",
+    )
+    data = models.JSONField()
+
+    def __str__(self) -> str:
+        """Return a string representation of the record."""
+        return f"Record pk={self.pk} of schema={self.schema.name}"
