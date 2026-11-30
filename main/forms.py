@@ -4,9 +4,42 @@ import json
 
 from django import forms
 from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
 
 from .models import Record, RegisteredSchema
 from .validate import validate_schema
+
+
+def _validate_json_file(
+    uploaded: UploadedFile[bytes], size_limit: int
+) -> dict[str, object]:
+    """Parse the uploaded file as JSON and return the parsed value."""
+    if uploaded.size is None:
+        # mostly just to keep mypy happy
+        raise RuntimeError(
+            "Uploaded file has no size attribute, this should not happen."
+        )
+
+    if uploaded.size > size_limit:
+        raise forms.ValidationError(
+            "The file is too large: %(size)s bytes. The maximum is %(max)s bytes.",
+            params={
+                "size": f"{uploaded.size:,}",
+                "max": f"{size_limit:,}",
+            },
+            code="too_large",
+        )
+    try:
+        data = json.loads(uploaded.read().decode("utf-8-sig"))
+    except ValueError as error:  # includes UnicodeDecodeError
+        raise forms.ValidationError(
+            "The file is not valid JSON: %(error)s",
+            params={"error": error},
+            code="invalid_json",
+        ) from error
+    if data is None:
+        raise forms.ValidationError("JSON data must be non-null.", code="null_json")
+    return data
 
 
 class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
@@ -23,27 +56,7 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
     def clean_file(self) -> object:
         """Parse the uploaded file as JSON and return the parsed value."""
         uploaded = self.cleaned_data["file"]
-        if uploaded.size > settings.SCHEMA_UPLOAD_MAX_BYTES:
-            raise forms.ValidationError(
-                "The file is too large: %(size)s bytes. The maximum is %(max)s bytes.",
-                params={
-                    "size": f"{uploaded.size:,}",
-                    "max": f"{settings.SCHEMA_UPLOAD_MAX_BYTES:,}",
-                },
-                code="too_large",
-            )
-        try:
-            definition = json.loads(uploaded.read().decode("utf-8-sig"))
-        except ValueError as error:  # includes UnicodeDecodeError
-            raise forms.ValidationError(
-                "The file is not valid JSON: %(error)s",
-                params={"error": error},
-                code="invalid_json",
-            ) from error
-        if definition is None:
-            raise forms.ValidationError(
-                "The file must contain a JSON Schema, not null.", code="null_schema"
-            )
+        definition = _validate_json_file(uploaded, settings.SCHEMA_UPLOAD_MAX_BYTES)
         self.cleaned_data["definition"] = definition
         return uploaded
 
@@ -67,23 +80,7 @@ class RecordAddForm(forms.ModelForm[Record]):
     def clean_file(self) -> object:
         """Parse the uploaded file as JSON and return the parsed value."""
         uploaded = self.cleaned_data["file"]
-        if uploaded.size > settings.RECORD_UPLOAD_MAX_BYTES:
-            raise forms.ValidationError(
-                "The file is too large: %(size)s bytes. The maximum is %(max)s bytes.",
-                params={
-                    "size": f"{uploaded.size:,}",
-                    "max": f"{settings.RECORD_UPLOAD_MAX_BYTES:,}",
-                },
-                code="too_large",
-            )
-        try:
-            data = json.loads(uploaded.read().decode("utf-8-sig"))
-        except ValueError as error:  # includes UnicodeDecodeError
-            raise forms.ValidationError(
-                "The file is not valid JSON: %(error)s",
-                params={"error": error},
-                code="invalid_json",
-            ) from error
+        data = _validate_json_file(uploaded, settings.RECORD_UPLOAD_MAX_BYTES)
         self.cleaned_data["data"] = data
         return uploaded
 

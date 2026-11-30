@@ -85,7 +85,7 @@ def test_null_file_gives_error_and_creates_nothing(superuser_client):
     response = superuser_client.post(ADD_URL, upload("Null", b"null"))
 
     assert response.status_code == HTTPStatus.OK
-    assert [e.code for e in form_errors(response)["file"]] == ["null_schema"]
+    assert [e.code for e in form_errors(response)["file"]] == ["null_json"]
     assert not RegisteredSchema.objects.exists()
 
 
