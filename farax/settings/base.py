@@ -172,6 +172,16 @@ if SCHEMA_UPLOAD_MAX_BYTES <= 0:
         f"not {SCHEMA_UPLOAD_MAX_BYTES!r}"
     )
 
+RECORD_UPLOAD_MAX_BYTES = int(
+    os.environ.get("DJANGO_RECORD_UPLOAD_MAX_BYTES", "512_000")
+)
+"""Largest record file, in bytes, that can be uploaded to register a record."""
+if RECORD_UPLOAD_MAX_BYTES <= 0:
+    raise ValueError(
+        "DJANGO_RECORD_UPLOAD_MAX_BYTES must be a positive whole number, "
+        f"not {RECORD_UPLOAD_MAX_BYTES!r}"
+    )
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

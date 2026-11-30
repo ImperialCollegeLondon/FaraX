@@ -3,6 +3,8 @@
 import pytest
 from django.contrib.auth.models import Group
 
+from main.models import RegisteredSchema
+
 
 @pytest.fixture
 def superuser_client(client, django_user_model):
@@ -33,3 +35,23 @@ def group_admin(django_user_model):
     )
     user.groups.add(Group.objects.get(name="Admin"))
     return user
+
+
+@pytest.fixture
+def simple_jsonschema():
+    """A simple JSON schema for testing."""
+    return {
+        "type": "object",
+        "minimum": 1.5,
+        "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "density": {"type": "number"},
+        },
+        "required": ["name"],
+    }
+
+
+@pytest.fixture
+def simple_schema(simple_jsonschema, db):
+    """A simple RegisteredSchema for testing."""
+    return RegisteredSchema.objects.create(name="Simple", definition=simple_jsonschema)

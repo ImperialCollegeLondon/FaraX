@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.base import ModelBase
 
+from .validate import validate_schema
+
 
 class User(AbstractUser):
     """A user of FaraX.
@@ -109,6 +111,23 @@ class Record(models.Model):
         help_text="The schema that this record conforms to.",
     )
     data = models.JSONField()
+
+    def save(
+        self,
+        *,
+        force_insert: bool | tuple[ModelBase, ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
+        """Validate the record against the schema before saving."""
+        validate_schema(self.data, self.schema.definition)
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
 
     def __str__(self) -> str:
         """Return a string representation of the record."""
