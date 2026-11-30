@@ -38,9 +38,10 @@ Document every new environment variable in `.env.example` and in the
   fixtures. Test behaviour, not settings values or the framework itself.
 - Tests of the production settings run Django in a subprocess (see
   `tests/test_production_settings.py`), so they don't affect the rest of the session.
-- mypy uses the django-stubs plugin. The pre-commit mypy hook runs in its own
-  environment, so packages needed for type checking must also be listed in its
-  `additional_dependencies` in `.pre-commit-config.yaml`.
+- mypy uses the django-stubs plugin. The pre-commit mypy hook runs
+  `uv run --no-sync mypy .` in the project's virtual environment, so add type stubs as
+  development dependencies (`uv add --dev`). The pre-commit workflow skips this hook
+  because CI runs mypy itself.
 
 ## Docker
 

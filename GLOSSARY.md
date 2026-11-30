@@ -26,3 +26,9 @@ A definition of the permitted structure and content of research data that is ava
 for use in FaraX.
 It is registered by an administrator uploading a JSON file; only the parsed JSON is
 stored, and the upload is not a Raw File.
+
+**Record**:
+A JSON data object that conforms to a Registered Schema and is checked against it before
+being stored.
+Records are currently added by uploading a JSON file in Django Admin; only the parsed
+JSON is stored, and the upload is not a Raw File.

@@ -53,10 +53,12 @@ docker stop farax-postgres
 
 Treat PostgreSQL results as authoritative: some behaviour differs silently on SQLite.
 
-### Schema uploads
+### Upload limits
 
 `DJANGO_SCHEMA_UPLOAD_MAX_BYTES` sets the largest schema file, in bytes, that an
-administrator can upload to register a schema.
+administrator can upload to register a schema. `DJANGO_RECORD_UPLOAD_MAX_BYTES` does the
+same for record files. Both default to 512,000 bytes and must be positive whole numbers;
+Django refuses to start otherwise.
 
 ### Running with Docker Compose
 
