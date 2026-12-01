@@ -14,11 +14,12 @@ def _validate_json_file(
     uploaded: UploadedFile[bytes], size_limit: int
 ) -> dict[str, object]:
     """Parse the uploaded file as JSON and return the parsed value."""
-    if uploaded.size is None:
-        # mostly just to keep mypy happy
-        raise RuntimeError(
-            "Uploaded file has no size attribute, this should not happen."
-        )
+    # Whilst it's possible to create an UploadedFile without a size attribute, Django's
+    # file upload machinery always sets it. So if it's missing, something is wrong with
+    # the test or the framework.
+    assert uploaded.size is not None, (
+        "Uploaded file has no size attribute, this should not happen."
+    )
 
     if uploaded.size > size_limit:
         raise forms.ValidationError(

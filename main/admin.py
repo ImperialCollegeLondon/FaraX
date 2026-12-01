@@ -124,7 +124,7 @@ class SafeUserAdmin(DjangoUserAdmin[User]):
 class RecordAdmin(admin.ModelAdmin[Record]):
     """Admin for records: show the schema and the data."""
 
-    list_display = ("schema", "truncated_pretty_data")
+    list_display = ("id", "schema", "truncated_pretty_data")
     search_fields = ("schema__name",)
     readonly_fields = ("pretty_data",)
 

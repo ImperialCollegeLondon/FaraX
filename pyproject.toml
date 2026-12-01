@@ -25,7 +25,7 @@ disallow_any_generics = true
 warn_unreachable = true
 warn_unused_ignores = true
 disallow_untyped_defs = true
-exclude = [".venv/", "docs/"]
+exclude = [".venv/", "docs/", "site/"]
 plugins = ["mypy_django_plugin.main"]
 
 [[tool.mypy.overrides]]
