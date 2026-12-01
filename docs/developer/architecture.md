@@ -36,6 +36,12 @@ Admin are also made staff by `SafeUserAdmin`. `SafeUserAdmin` stops non-superuse
 anyone a superuser or changing or deleting superuser accounts. Accounts that are not
 staff cannot use the admin site.
 
+## Application authentication
+
+FaraX uses Django's built-in `LoginView` and `LogoutView` at `/accounts/login/` and
+`/accounts/logout/`. Successful sign-in without a safe `next` destination opens the protected
+landing page at `/`. That page links to Django Admin only for staff users.
+
 ## Schema registry (proposed)
 
 `main.RegisteredSchema` holds a schema's unique, case-sensitive display name and its

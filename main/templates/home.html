@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Logged in | FaraX</title>
+  </head>
+  <body>
+    <main>
+      <h1>You are logged in</h1>
+      {% if user.is_staff %}
+        <p><a href="{% url 'admin:index' %}">Open the admin view</a>.</p>
+      {% endif %}
+      <form action="{% url 'logout' %}" method="post">
+        {% csrf_token %}
+        <button type="submit">Sign out</button>
+      </form>
+    </main>
+  </body>
+</html>
