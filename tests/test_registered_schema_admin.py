@@ -1,7 +1,9 @@
 """Tests for registering schemas through Django Admin."""
 
+import urllib.request
 from http import HTTPStatus
 
+import pytest
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -87,6 +89,130 @@ def test_null_file_gives_error_and_creates_nothing(superuser_client):
     assert response.status_code == HTTPStatus.OK
     assert [e.code for e in form_errors(response)["file"]] == ["null_schema"]
     assert not RegisteredSchema.objects.exists()
+
+
+def messages_shown(response):
+    """The text of the messages shown on a page reached by following a redirect."""
+    return [str(message) for message in response.context["messages"]]
+
+
+def test_declared_draft_2020_12_accepted_without_notice(superuser_client):
+    """A schema declaring Draft 2020-12 is registered with no draft notice."""
+    content = b'{"$schema": "https://json-schema.org/draft/2020-12/schema"}'
+
+    response = superuser_client.post(ADD_URL, upload("Co", content), follow=True)
+
+    assert RegisteredSchema.objects.filter(name="Co").exists()
+    assert not any("$schema" in message for message in messages_shown(response))
+
+
+def test_missing_schema_keyword_assumes_2020_12_and_tells_user(superuser_client):
+    """Without `$schema`, the upload is registered and the user is told."""
+    response = superuser_client.post(ADD_URL, upload("Co"), follow=True)
+
+    assert RegisteredSchema.objects.filter(name="Co").exists()
+    assert any(
+        "did not declare $schema" in message and "Draft 2020-12" in message
+        for message in messages_shown(response)
+    )
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        b'"http://json-schema.org/draft-07/schema#"',
+        b'"https://example.com/my-schema"',
+    ],
+)
+def test_other_declared_draft_rejected(superuser_client, declared):
+    """Any `$schema` other than Draft 2020-12 is rejected rather than guessed."""
+    content = b'{"$schema": ' + declared + b"}"
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    assert [e.code for e in form_errors(response)["file"]] == ["unsupported_draft"]
+    assert not RegisteredSchema.objects.exists()
+
+
+@pytest.mark.parametrize("content", [b"true", b"false"])
+def test_boolean_schemas_accepted(superuser_client, content):
+    """`true` and `false` are valid Draft 2020-12 schemas."""
+    response = superuser_client.post(ADD_URL, upload("Co", content))
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert RegisteredSchema.objects.get().definition is (content == b"true")
+
+
+@pytest.mark.parametrize("content", [b'{"type": "banana"}', b"[]"])
+def test_invalid_schema_rejected(superuser_client, content):
+    """JSON that is not a valid Draft 2020-12 schema is rejected."""
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    assert [e.code for e in form_errors(response)["file"]] == ["invalid_schema"]
+    assert not RegisteredSchema.objects.exists()
+
+
+def test_invalid_schema_error_says_where_and_why(superuser_client):
+    """The error names the location of the problem and what is wrong."""
+    content = b'{"properties": {"a": {"type": "banana"}}}'
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    [message] = form_errors(response)["file"][0].messages
+    assert "$.properties.a.type" in message
+    assert "banana" in message
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"type": "object", "type": "string"}',
+        b'{"properties": {"a": {"type": "string", "type": "number"}}}',
+    ],
+)
+def test_duplicate_keys_rejected_at_any_depth(superuser_client, content):
+    """A key repeated within one object is rejected, however deeply nested."""
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    assert [e.code for e in form_errors(response)["file"]] == ["duplicate_key"]
+    assert not RegisteredSchema.objects.exists()
+
+
+@pytest.mark.parametrize("number", [b"NaN", b"Infinity", b"-Infinity"])
+def test_nan_and_infinity_rejected(superuser_client, number):
+    """Numbers that PostgreSQL cannot store are rejected before saving."""
+    content = b'{"maximum": ' + number + b"}"
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    [error] = form_errors(response)["file"]
+    assert error.code == "non_standard_number"
+    assert number.decode() in error.messages[0]
+    assert not RegisteredSchema.objects.exists()
+
+
+def test_references_accepted_without_fetching(superuser_client, monkeypatch):
+    """Local and remote `$ref`s are allowed and nothing is fetched."""
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("registration tried to fetch a URL")
+
+    # The only way the jsonschema library fetches a remote reference.
+    monkeypatch.setattr(urllib.request, "urlopen", no_network)
+    content = (
+        b'{"$defs": {"id": {"type": "string"}}, "properties": {'
+        b'"a": {"$ref": "#/$defs/id"}, '
+        b'"b": {"$ref": "https://example.com/remote.json"}}}'
+    )
+
+    response = superuser_client.post(ADD_URL, upload("Co", content))
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert RegisteredSchema.objects.filter(name="Co").exists()
 
 
 def test_name_is_trimmed(superuser_client):

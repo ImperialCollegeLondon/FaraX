@@ -1,9 +1,8 @@
 # Registered Schema definitions are immutable
 
-In the proposed schema registry, a Registered Schema's JSON definition and effective
-draft do not change after registration. A corrected definition or different draft
-requires a new registration. A registration can be deleted only while no stored records
-depend on it.
+In the proposed schema registry, a Registered Schema's JSON definition does not change
+after registration. A corrected definition requires a new registration. A registration
+can be deleted only while no stored records depend on it.
 
 This prevents normal application operations from silently changing the schema used by
 existing records, while allowing unused mistakes to be removed. Direct SQL and

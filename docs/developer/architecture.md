@@ -45,8 +45,8 @@ File Store. Other components retrieve a definition with
 `RegisteredSchema.objects.get(pk=...)`. Definition
 immutability from
 [ADR 0004](../adr/0004-immutable-registered-schemas.md) is enforced in
-`RegisteredSchema.save()`; the draft part is not implemented yet, nor is the rest of
-the [proposed design](schema-registry.md).
+`RegisteredSchema.save()`. Uploads are checked as JSON Schema Draft 2020-12 in
+`RegisteredSchemaAddForm`; see the [schema registry design](schema-registry.md).
 
 ## File Store
 

@@ -49,6 +49,22 @@ class RegisteredSchemaAdmin(admin.ModelAdmin[RegisteredSchema]):
         """Show the upload field when adding and the definition when viewing."""
         return ("name", "file") if obj is None else ("name", "pretty_definition")
 
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: RegisteredSchema,
+        form: forms.ModelForm[RegisteredSchema],
+        change: bool,
+    ) -> None:
+        """Save the registration, telling the user if Draft 2020-12 was assumed."""
+        super().save_model(request, obj, form, change)
+        if isinstance(form, RegisteredSchemaAddForm) and form.assumed_draft:
+            self.message_user(
+                request,
+                "The schema did not declare $schema, so it was checked and registered "
+                "as JSON Schema Draft 2020-12.",
+            )
+
     @admin.display(description="Definition")
     def pretty_definition(self, obj: RegisteredSchema) -> str:
         """Return the definition as indented JSON."""

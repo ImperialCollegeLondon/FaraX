@@ -30,7 +30,7 @@ repos:
     rev: v2.4.1
     hooks:
       - id: mypy
-        additional_dependencies: [django, django-stubs, pytest-django]
+        additional_dependencies: [django, django-stubs, pytest-django, jsonschema, types-jsonschema]
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.50.1
     hooks:
