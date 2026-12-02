@@ -1,15 +1,15 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Signed out | FaraX</title>
+    <title>{% block title %}{% endblock title %} | FaraX</title>
+    {% block extra_head %}{% endblock extra_head %}
   </head>
   <body>
     <main>
-      <h1>Signed out</h1>
-      <p>You have been signed out of FaraX.</p>
-      <a href="{% url 'login' %}">Sign in again</a>
+      {% block content %}{% endblock content %}
     </main>
   </body>
 </html>
