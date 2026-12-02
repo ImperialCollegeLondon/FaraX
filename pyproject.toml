@@ -16,6 +16,7 @@ dependencies = [
     "django-stubs-ext>=6.1.2",
     "psycopg[binary]>=3.3.8",
     "whitenoise>=6.12.0",
+    "jsonschema>=4.26.0",
 ]
 
 [tool.mypy]
@@ -77,6 +78,7 @@ dev = [
     "pytest-django>=4.14.0",
     "pytest-mock>=3.17.0",
     "ruff>=0.17.3",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 doc = [
     "mkdocs<2",
