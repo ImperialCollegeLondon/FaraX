@@ -12,9 +12,10 @@ Through Django Admin, an administrator uploads one JSON file and names the schem
 The add form checks that the file is no larger than the upload size limit, parses as
 JSON (UTF-8, optional byte-order mark) with no duplicate keys in any object and no
 `NaN` or `Infinity`, and is a valid JSON Schema Draft 2020-12 document according to the
-`jsonschema` library. A `$schema` other than Draft 2020-12 is rejected; if `$schema` is
-absent, Draft 2020-12 is assumed and the administrator is told. If any check fails it
-reports an error and registers nothing.
+`jsonschema` library that uses no schema references (`$ref` or `$dynamicRef`). A
+`$schema` other than Draft 2020-12 is rejected; if `$schema` is absent, Draft 2020-12
+is assumed and the administrator is told. If any check fails it reports an error and
+registers nothing.
 The limit is the `SCHEMA_UPLOAD_MAX_BYTES` setting, read from the
 `DJANGO_SCHEMA_UPLOAD_MAX_BYTES` environment variable (see the
 [Developer Guide](index.md#schema-uploads)). The change page
@@ -94,11 +95,10 @@ supports Draft 2020-12 only. Any other declared `$schema` is rejected. If `$sche
 *as there is a single supported draft, it is not stored with the registration*. Boolean
 schemas (`true` and `false`) are accepted.
 
-Schema references such as `$ref` are allowed, whether they point within the document
-or elsewhere. Registration checks only the document itself and must not fetch external
-resources, so a reference to a missing or invalid schema is not detected. Passing
-registration checks validates the schema document, not the scientific correctness of
-its contents or any research data submitted against it.
+The PoC rejects schema-reference keywords (`$ref` and `$dynamicRef`), even when they
+refer to definitions in the same document. Registration must not fetch external resources.
+
+Passing registration checks validates the schema document, not the scientific correctness of its contents or any research data submitted against it.
 
 ## Persistence and retrieval
 
@@ -118,7 +118,7 @@ or promise a permanent audit trail.
 
 Automated tests should cover admin permissions, registration and retrieval, immutability,
 name and deletion behaviour, Draft 2020-12 validation and `$schema` handling, invalid
-inputs, accepted references and the upload-size boundary. Future issues must test
+inputs, rejected references and the upload-size boundary. Future issues must test
 deletion protection against their actual dependent records.
 
 The research team is expected to supply at least one real schema. Successfully

@@ -1,6 +1,5 @@
 """Tests for registering schemas through Django Admin."""
 
-import urllib.request
 from http import HTTPStatus
 
 import pytest
@@ -195,24 +194,14 @@ def test_nan_and_infinity_rejected(superuser_client, number):
     assert not RegisteredSchema.objects.exists()
 
 
-def test_references_accepted_without_fetching(superuser_client, monkeypatch):
-    """Local and remote `$ref`s are allowed and nothing is fetched."""
+def test_reference_rejected(superuser_client):
+    """A `$ref` anywhere in the schema is rejected."""
+    content = b'{"properties": {"a": {"$ref": "#/$defs/id"}}}'
 
-    def no_network(*args, **kwargs):
-        raise AssertionError("registration tried to fetch a URL")
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
 
-    # The only way the jsonschema library fetches a remote reference.
-    monkeypatch.setattr(urllib.request, "urlopen", no_network)
-    content = (
-        b'{"$defs": {"id": {"type": "string"}}, "properties": {'
-        b'"a": {"$ref": "#/$defs/id"}, '
-        b'"b": {"$ref": "https://example.com/remote.json"}}}'
-    )
-
-    response = superuser_client.post(ADD_URL, upload("Co", content))
-
-    assert response.status_code == HTTPStatus.FOUND
-    assert RegisteredSchema.objects.filter(name="Co").exists()
+    assert [e.code for e in form_errors(response)["file"]] == ["reference_not_allowed"]
+    assert not RegisteredSchema.objects.exists()
 
 
 def test_name_is_trimmed(superuser_client):
