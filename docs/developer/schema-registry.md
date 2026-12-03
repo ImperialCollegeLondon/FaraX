@@ -15,7 +15,8 @@ JSON (UTF-8, optional byte-order mark) with no duplicate keys in any object and 
 `jsonschema` library that uses no schema references (`$ref` or `$dynamicRef`). A
 `$schema` other than Draft 2020-12 is rejected; if `$schema` is absent, Draft 2020-12
 is assumed and the administrator is told. If any check fails it reports an error and
-registers nothing.
+registers nothing. The Draft 2020-12 and reference checks are in `main.validate` and
+also run when a new `RegisteredSchema` is saved outside the form.
 The limit is the `SCHEMA_UPLOAD_MAX_BYTES` setting, read from the
 `DJANGO_SCHEMA_UPLOAD_MAX_BYTES` environment variable (see the
 [Developer Guide](index.md#schema-uploads)). The change page
