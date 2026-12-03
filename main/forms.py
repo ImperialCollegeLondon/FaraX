@@ -5,6 +5,7 @@ import json
 from django import forms
 from django.conf import settings
 from jsonschema import Draft202012Validator, SchemaError
+from referencing.jsonschema import DRAFT202012
 
 from .models import RegisteredSchema
 
@@ -33,6 +34,15 @@ def _reject_constant(name: str) -> float:
         params={"name": name},
         code="non_standard_number",
     )
+
+
+def _uses_reference(schema: object) -> bool:
+    """Whether a schema or any of its subschemas uses `$ref` or `$dynamicRef`."""
+    if not isinstance(schema, dict):
+        return False
+    if "$ref" in schema or "$dynamicRef" in schema:
+        return True
+    return any(_uses_reference(sub) for sub in DRAFT202012.subresources_of(schema))
 
 
 class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
@@ -99,6 +109,11 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
                 params={"path": error.json_path, "message": error.message},
                 code="invalid_schema",
             ) from error
+        if _uses_reference(definition):
+            raise forms.ValidationError(
+                "The schema uses $ref or $dynamicRef. References are not allowed.",
+                code="reference_not_allowed",
+            )
         self.cleaned_data["definition"] = definition
         return uploaded
 
