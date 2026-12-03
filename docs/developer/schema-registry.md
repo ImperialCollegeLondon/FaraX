@@ -8,11 +8,17 @@
 ## Implemented so far
 
 `main.RegisteredSchema` stores a required display name and the parsed JSON definition.
-Through Django Admin, an administrator uploads one JSON file and names the schema;
-the add form's only content checks are that the file is no larger than the upload size
-limit and parses as JSON (UTF-8, optional byte-order mark). Otherwise it reports an
-error and registers nothing. The limit is the `SCHEMA_UPLOAD_MAX_BYTES` setting, read
-from the `DJANGO_SCHEMA_UPLOAD_MAX_BYTES` environment variable (see the
+Through Django Admin, an administrator uploads one JSON file and names the schema.
+The add form checks that the file is no larger than the upload size limit, parses as
+JSON (UTF-8, optional byte-order mark) with no duplicate keys in any object and no
+`NaN` or `Infinity`, and is a valid JSON Schema Draft 2020-12 document according to the
+`jsonschema` library that uses no schema references (`$ref` or `$dynamicRef`). A
+`$schema` other than Draft 2020-12 is rejected; if `$schema` is absent, Draft 2020-12
+is assumed and the administrator is told. If any check fails it reports an error and
+registers nothing. The Draft 2020-12 and reference checks are in `main.validate` and
+also run when a new `RegisteredSchema` is saved outside the form.
+The limit is the `SCHEMA_UPLOAD_MAX_BYTES` setting, read from the
+`DJANGO_SCHEMA_UPLOAD_MAX_BYTES` environment variable (see the
 [Developer Guide](index.md#upload-limits)). The change page
 shows the definition read-only. Names are trimmed, at most 255 characters, and unique
 with case-sensitive comparison. The identifier is the model's automatic primary key.
@@ -29,8 +35,7 @@ dependent model so far is `main.Record` (see
 with records cannot be deleted. Records are validated with Draft 2020-12 regardless of
 the definition's `$schema`, until draft handling is implemented.
 
-Not yet implemented: schema validation and draft handling (including draft
-immutability), duplicate-key and non-standard number rejection and exact decimal
+Not yet implemented: draft handling (including draft immutability) and exact decimal
 numbers. Parts of the design below describing these are still proposals.
 
 ## Scope and permissions
@@ -91,38 +96,25 @@ The maximum upload size is configurable as a positive whole number of bytes thro
 is 512,000 bytes, inclusive. Invalid configuration must be reported as an error rather
 than silently replaced by the default.
 
-The proposed implementation uses the `jsonschema` Python library to validate each
-document as a schema against its applicable standard. It supports Draft 4, Draft 6,
-Draft 7, Draft 2019-09 and Draft 2020-12. Unsupported or unrecognised declared drafts
-are rejected. If `$schema` is absent, FaraX uses Draft 2020-12, records that effective
-draft and tells the administrator. Boolean schemas are accepted where the effective
-draft permits them.
+The `jsonschema` Python library validates each document as a JSON Schema. The PoC
+supports Draft 2020-12 only. Any other declared `$schema` is rejected. If `$schema` is absent, FaraX uses Draft 2020-12 and tells the administrator;
+*as there is a single supported draft, it is not stored with the registration*. Boolean
+schemas (`true` and `false`) are accepted.
 
-The PoC will reject actual schema-reference keywords, including `$ref`, `$dynamicRef`
-and `$recursiveRef` where they apply, even when they refer to definitions in the same
-document. This rule must distinguish schema keywords from ordinary data: a field name
-or example value containing `$ref` is not itself a schema reference. Draft
-declarations, schema identifiers and ordinary URLs are not prohibited. Registration
-must not fetch external resources.
+The PoC rejects schema-reference keywords (`$ref` and `$dynamicRef`), even when they
+refer to definitions in the same document. Registration must not fetch external resources.
 
-This reference-free policy is stricter than JSON Schema. A valid schema using internal
-or external references cannot be registered without adaptation or a later change to
-the policy. Passing registration checks validates the schema document, not the
-scientific correctness of its contents or any research data submitted against it.
+Passing registration checks validates the schema document, not the scientific correctness of its contents or any research data submitted against it.
 
 ## Persistence and retrieval
 
-The database stores the parsed schema JSON and its effective draft, not the original
-uploaded file bytes. Original whitespace, encoding and key order need not be preserved.
-A schema upload is not a Raw File; Raw Files are research-data files submitted for
-ingestion.
+The database stores the parsed schema JSON, not the original uploaded file bytes.
+Original whitespace, encoding and key order need not be preserved. A schema upload is
+not a Raw File; Raw Files are research-data files submitted for ingestion.
 
-Numeric values must not silently change when a schema is stored or retrieved. Python
-consumers receive decimal JSON numbers as `Decimal` values rather than binary floats.
-The proposed implementation uses `simplejson` to encode and decode exact decimal
-numbers. If a number cannot be preserved exactly, registration must fail with a clear
-error. Schema validation and future consumers must handle these values and the recorded
-draft correctly.
+Numbers are parsed with Python's standard `json` module, so decimal JSON numbers are
+ordinary floats and are not guaranteed to keep every digit. There is no exact `Decimal`
+handling in the PoC.
 
 Django Admin displays the stored definition read-only and provides its ordinary action
 history. A03 does not add separate creator, timestamp, description or category fields,
@@ -131,9 +123,9 @@ or promise a permanent audit trail.
 ## Verification and outstanding dependency
 
 Automated tests should cover admin permissions, registration and retrieval, immutability,
-name and deletion behaviour, each supported draft, invalid inputs, reference rejection,
-exact numeric values and the upload-size boundary. Future issues must test deletion
-protection against their actual dependent records.
+name and deletion behaviour, Draft 2020-12 validation and `$schema` handling, invalid
+inputs, rejected references and the upload-size boundary. Future issues must test
+deletion protection against their actual dependent records.
 
 The research team is expected to supply at least one real schema. Successfully
 registering one remains an external acceptance criterion for A03; synthetic fixtures

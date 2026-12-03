@@ -7,7 +7,33 @@ from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
 from .models import Record, RegisteredSchema
-from .validate import validate_schema
+from .validate import validate_record, validate_registered_schema
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Build a JSON object, rejecting keys that appear more than once."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise forms.ValidationError(
+                "The file repeats the key %(key)s within one object.",
+                params={"key": json.dumps(key)},
+                code="duplicate_key",
+            )
+        result[key] = value
+    return result
+
+
+def _reject_constant(name: str) -> float:
+    """Reject `NaN`, `Infinity` and `-Infinity`, which are not standard JSON.
+
+    `json.loads` only calls this with one of those three strings.
+    """
+    raise forms.ValidationError(
+        "The file contains %(name)s, which is not a valid JSON number.",
+        params={"name": name},
+        code="non_standard_number",
+    )
 
 
 def _validate_json_file(
@@ -31,7 +57,11 @@ def _validate_json_file(
             code="too_large",
         )
     try:
-        data = json.loads(uploaded.read().decode("utf-8-sig"))
+        data = json.loads(
+            uploaded.read().decode("utf-8-sig"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_constant,
+        )
     except ValueError as error:  # includes UnicodeDecodeError
         raise forms.ValidationError(
             "The file is not valid JSON: %(error)s",
@@ -48,6 +78,9 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
 
     file = forms.FileField(label="Schema file", help_text="A UTF-8 encoded JSON file.")
 
+    assumed_draft = False
+    """Whether the upload had no `$schema`, so Draft 2020-12 was assumed."""
+
     class Meta:
         """Form options."""
 
@@ -55,9 +88,14 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
         fields = ("name",)
 
     def clean_file(self) -> object:
-        """Parse the uploaded file as JSON and return the parsed value."""
+        """Parse the uploaded file and check it is a Draft 2020-12 JSON Schema."""
         uploaded = self.cleaned_data["file"]
         definition = _validate_json_file(uploaded, settings.SCHEMA_UPLOAD_MAX_BYTES)
+
+        validate_registered_schema(definition)
+        self.assumed_draft = not (
+            isinstance(definition, dict) and "$schema" in definition
+        )
         self.cleaned_data["definition"] = definition
         return uploaded
 
@@ -92,7 +130,7 @@ class RecordAddForm(forms.ModelForm[Record]):
             schema = cleaned_data.get("schema")
             data = cleaned_data.get("data")
             if schema and data:
-                validate_schema(data, schema.definition)
+                validate_record(data, schema.definition)
         return cleaned_data
 
     def save(self, commit: bool = True) -> Record:

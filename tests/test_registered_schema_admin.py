@@ -2,6 +2,7 @@
 
 from http import HTTPStatus
 
+import pytest
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -86,6 +87,96 @@ def test_null_file_gives_error_and_creates_nothing(superuser_client):
 
     assert response.status_code == HTTPStatus.OK
     assert [e.code for e in form_errors(response)["file"]] == ["null_json"]
+    assert not RegisteredSchema.objects.exists()
+
+
+def messages_shown(response):
+    """The text of the messages shown on a page reached by following a redirect."""
+    return [str(message) for message in response.context["messages"]]
+
+
+def test_declared_draft_2020_12_accepted_without_notice(superuser_client):
+    """A schema declaring Draft 2020-12 is registered with no draft notice."""
+    content = b'{"$schema": "https://json-schema.org/draft/2020-12/schema"}'
+
+    response = superuser_client.post(ADD_URL, upload("Co", content), follow=True)
+
+    assert RegisteredSchema.objects.filter(name="Co").exists()
+    assert not any("$schema" in message for message in messages_shown(response))
+
+
+def test_missing_schema_keyword_assumes_2020_12_and_tells_user(superuser_client):
+    """Without `$schema`, the upload is registered and the user is told."""
+    response = superuser_client.post(ADD_URL, upload("Co"), follow=True)
+
+    assert RegisteredSchema.objects.filter(name="Co").exists()
+    assert any(
+        "did not declare $schema" in message and "Draft 2020-12" in message
+        for message in messages_shown(response)
+    )
+
+
+def test_other_declared_draft_rejected(superuser_client):
+    """Any `$schema` other than Draft 2020-12 is rejected."""
+    content = b'{"$schema": "http://json-schema.org/draft-07/schema#"}'
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    assert [e.code for e in form_errors(response)["file"]] == ["unsupported_draft"]
+    assert not RegisteredSchema.objects.exists()
+
+
+def test_invalid_schema_rejected_saying_where_and_why(superuser_client):
+    """An invalid schema is rejected with an error naming where and what is wrong."""
+    content = b'{"properties": {"a": {"type": "banana"}}}'
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    [error] = form_errors(response)["file"]
+    assert error.code == "invalid_schema"
+    assert "$.properties.a.type" in error.messages[0]
+    assert "banana" in error.messages[0]
+    assert not RegisteredSchema.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"type": "object", "type": "string"}',
+        b'{"properties": {"a": {"type": "string", "type": "number"}}}',
+    ],
+)
+def test_duplicate_keys_rejected_at_any_depth(superuser_client, content):
+    """A key repeated within one object is rejected, however deeply nested."""
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    assert [e.code for e in form_errors(response)["file"]] == ["duplicate_key"]
+    assert not RegisteredSchema.objects.exists()
+
+
+@pytest.mark.parametrize("number", [b"NaN", b"Infinity", b"-Infinity"])
+def test_nan_and_infinity_rejected(superuser_client, number):
+    """Numbers that PostgreSQL cannot store are rejected before saving."""
+    content = b'{"maximum": ' + number + b"}"
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert response.status_code == HTTPStatus.OK
+    [error] = form_errors(response)["file"]
+    assert error.code == "non_standard_number"
+    assert number.decode() in error.messages[0]
+    assert not RegisteredSchema.objects.exists()
+
+
+def test_reference_rejected(superuser_client):
+    """A `$ref` anywhere in the schema is rejected."""
+    content = b'{"properties": {"a": {"$ref": "#/$defs/id"}}}'
+
+    response = superuser_client.post(ADD_URL, upload("Bad", content))
+
+    assert [e.code for e in form_errors(response)["file"]] == ["reference_not_allowed"]
     assert not RegisteredSchema.objects.exists()
 
 

@@ -7,6 +7,23 @@ from main.models import RegisteredSchema
 
 
 @pytest.mark.parametrize(
+    ("definition", "code"),
+    [
+        ({"$schema": "http://json-schema.org/draft-07/schema#"}, "unsupported_draft"),
+        ({"type": "banana"}, "invalid_schema"),
+        ({"properties": {"a": {"$ref": "#/$defs/a"}}}, "reference_not_allowed"),
+    ],
+)
+def test_save_refuses_invalid_definition(db, definition, code):
+    """Saving without the admin form still applies each schema check."""
+    with pytest.raises(ValidationError) as excinfo:
+        RegisteredSchema(name="Bad", definition=definition).save()
+
+    assert excinfo.value.code == code
+    assert not RegisteredSchema.objects.exists()
+
+
+@pytest.mark.parametrize(
     ("stored", "changed"),
     [({"a": 1}, {"a": 2}), ({"a": 1}, {"a": True}), ({"a": 1}, {"a": 1.0})],
 )

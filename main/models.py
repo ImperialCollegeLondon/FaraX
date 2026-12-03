@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.base import ModelBase
 
-from .validate import validate_schema
+from .validate import validate_record, validate_registered_schema
 
 
 class User(AbstractUser):
@@ -44,11 +44,13 @@ class RegisteredSchema(models.Model):
         using: str | None = None,
         update_fields: Iterable[str] | None = None,
     ) -> None:
-        """Save the registration, refusing any change to the definition.
+        """Save the registration, refusing an invalid or changed definition.
 
-        Definitions are compared as canonical JSON, so `1`, `1.0` and `true` count
-        as different. Updates never write the definition column. After an insert the
-        definition is reloaded so it matches what the database stored.
+        A new registration's definition is checked with
+        `main.validate.validate_registered_schema`. Definitions are compared as
+        canonical JSON, so `1`, `1.0` and `true` count as different. Updates never
+        write the definition column. After an insert the definition is reloaded so it
+        matches what the database stored.
 
         Args:
             force_insert: If True, perform an SQL INSERT.
@@ -57,8 +59,11 @@ class RegisteredSchema(models.Model):
             update_fields: The fields to update, or None for all fields.
 
         Raises:
-            ValidationError: If the definition differs from the stored one.
+            ValidationError: If a new definition is invalid, or the definition
+                differs from the stored one.
         """
+        if self._state.adding:
+            validate_registered_schema(self.definition)
         stored: object = None
         if self.pk is not None:
             try:
@@ -121,7 +126,7 @@ class Record(models.Model):
         update_fields: Iterable[str] | None = None,
     ) -> None:
         """Validate the record against the schema before saving."""
-        validate_schema(self.data, self.schema.definition)
+        validate_record(self.data, self.schema.definition)
         super().save(
             force_insert=force_insert,
             force_update=force_update,
