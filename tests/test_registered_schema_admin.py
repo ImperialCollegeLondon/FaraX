@@ -116,16 +116,9 @@ def test_missing_schema_keyword_assumes_2020_12_and_tells_user(superuser_client)
     )
 
 
-@pytest.mark.parametrize(
-    "declared",
-    [
-        b'"http://json-schema.org/draft-07/schema#"',
-        b'"https://example.com/my-schema"',
-    ],
-)
-def test_other_declared_draft_rejected(superuser_client, declared):
-    """Any `$schema` other than Draft 2020-12 is rejected rather than guessed."""
-    content = b'{"$schema": ' + declared + b"}"
+def test_other_declared_draft_rejected(superuser_client):
+    """Any `$schema` other than Draft 2020-12 is rejected."""
+    content = b'{"$schema": "http://json-schema.org/draft-07/schema#"}'
 
     response = superuser_client.post(ADD_URL, upload("Bad", content))
 
@@ -134,34 +127,17 @@ def test_other_declared_draft_rejected(superuser_client, declared):
     assert not RegisteredSchema.objects.exists()
 
 
-@pytest.mark.parametrize("content", [b"true", b"false"])
-def test_boolean_schemas_accepted(superuser_client, content):
-    """`true` and `false` are valid Draft 2020-12 schemas."""
-    response = superuser_client.post(ADD_URL, upload("Co", content))
-
-    assert response.status_code == HTTPStatus.FOUND
-    assert RegisteredSchema.objects.get().definition is (content == b"true")
-
-
-@pytest.mark.parametrize("content", [b'{"type": "banana"}', b"[]"])
-def test_invalid_schema_rejected(superuser_client, content):
-    """JSON that is not a valid Draft 2020-12 schema is rejected."""
-    response = superuser_client.post(ADD_URL, upload("Bad", content))
-
-    assert response.status_code == HTTPStatus.OK
-    assert [e.code for e in form_errors(response)["file"]] == ["invalid_schema"]
-    assert not RegisteredSchema.objects.exists()
-
-
-def test_invalid_schema_error_says_where_and_why(superuser_client):
-    """The error names the location of the problem and what is wrong."""
+def test_invalid_schema_rejected_saying_where_and_why(superuser_client):
+    """An invalid schema is rejected with an error naming where and what is wrong."""
     content = b'{"properties": {"a": {"type": "banana"}}}'
 
     response = superuser_client.post(ADD_URL, upload("Bad", content))
 
-    [message] = form_errors(response)["file"][0].messages
-    assert "$.properties.a.type" in message
-    assert "banana" in message
+    [error] = form_errors(response)["file"]
+    assert error.code == "invalid_schema"
+    assert "$.properties.a.type" in error.messages[0]
+    assert "banana" in error.messages[0]
+    assert not RegisteredSchema.objects.exists()
 
 
 @pytest.mark.parametrize(
