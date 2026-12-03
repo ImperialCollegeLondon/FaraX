@@ -14,7 +14,7 @@ def test_record_valid(simple_schema):
 
 
 @pytest.mark.parametrize("key,value", [("name", ""), ("density", "not a number")])
-def test_record_invalid_name(key, value, simple_schema):
+def test_record_invalid_value(key, value, simple_schema):
     """A record with an invalid name should raise a ValidationError."""
     data = DATA | {key: value}
     record = Record(schema=simple_schema, data=data)
