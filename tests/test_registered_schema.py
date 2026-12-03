@@ -6,12 +6,20 @@ from django.core.exceptions import ValidationError
 from main.models import RegisteredSchema
 
 
-def test_save_refuses_invalid_definition(db):
-    """Saving without the admin form still rejects an invalid schema."""
+@pytest.mark.parametrize(
+    ("definition", "code"),
+    [
+        ({"$schema": "http://json-schema.org/draft-07/schema#"}, "unsupported_draft"),
+        ({"type": "banana"}, "invalid_schema"),
+        ({"properties": {"a": {"$ref": "#/$defs/a"}}}, "reference_not_allowed"),
+    ],
+)
+def test_save_refuses_invalid_definition(db, definition, code):
+    """Saving without the admin form still applies each schema check."""
     with pytest.raises(ValidationError) as excinfo:
-        RegisteredSchema(name="Bad", definition={"type": "banana"}).save()
+        RegisteredSchema(name="Bad", definition=definition).save()
 
-    assert excinfo.value.code == "invalid_schema"
+    assert excinfo.value.code == code
     assert not RegisteredSchema.objects.exists()
 
 
