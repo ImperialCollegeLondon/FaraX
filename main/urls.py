@@ -5,6 +5,8 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
+from .views import PasswordChangeView
+
 urlpatterns = [
     path(
         "",
@@ -20,5 +22,10 @@ urlpatterns = [
         "accounts/logout/",
         LogoutView.as_view(template_name="main/logout.html"),
         name="logout",
+    ),
+    path(
+        "accounts/password_change/",
+        PasswordChangeView.as_view(),
+        name="password_change",
     ),
 ]

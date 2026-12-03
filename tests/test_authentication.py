@@ -75,3 +75,37 @@ def test_succesful_logout(client, django_user_model):
     assert b"Signed out" in response.content
     assert b"Sign in again" in response.content
     assert "_auth_user_id" not in client.session
+
+
+def test_password_change_requires_login(client):
+    """Anonymous visitors are redirected to sign-in."""
+    response = client.get(reverse("password_change"))
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"].startswith(reverse("login"))
+
+
+def test_password_change_succeeds(client, django_user_model):
+    """A new password works, the old one does not, and the user stays signed in."""
+    user = django_user_model.objects.create_user(
+        username="alice", password="old-Pass-123"
+    )
+    client.force_login(user)
+
+    response = client.post(
+        reverse("password_change"),
+        {
+            "old_password": "old-Pass-123",
+            "new_password1": "new-Pass-456!x",
+            "new_password2": "new-Pass-456!x",
+        },
+    )
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"] == reverse("home")
+    home = client.get(reverse("home"))
+    assert home.status_code == HTTPStatus.OK
+    assert b"Your password has been changed." in home.content
+    client.logout()
+    assert not client.login(username="alice", password="old-Pass-123")
+    assert client.login(username="alice", password="new-Pass-456!x")
