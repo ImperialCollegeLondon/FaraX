@@ -4,9 +4,10 @@ import json
 
 from django import forms
 from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
 
-from .models import RegisteredSchema
-from .validate import validate_registered_schema
+from .models import Record, RegisteredSchema
+from .validate import validate_record, validate_registered_schema
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -35,6 +36,43 @@ def _reject_constant(name: str) -> float:
     )
 
 
+def _validate_json_file(
+    uploaded: UploadedFile[bytes], size_limit: int
+) -> dict[str, object]:
+    """Parse the uploaded file as JSON and return the parsed value."""
+    # Whilst it's possible to create an UploadedFile without a size attribute, Django's
+    # file upload machinery always sets it. So if it's missing, something is wrong with
+    # the test or the framework.
+    assert uploaded.size is not None, (
+        "Uploaded file has no size attribute, this should not happen."
+    )
+
+    if uploaded.size > size_limit:
+        raise forms.ValidationError(
+            "The file is too large: %(size)s bytes. The maximum is %(max)s bytes.",
+            params={
+                "size": f"{uploaded.size:,}",
+                "max": f"{size_limit:,}",
+            },
+            code="too_large",
+        )
+    try:
+        data = json.loads(
+            uploaded.read().decode("utf-8-sig"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_constant,
+        )
+    except ValueError as error:  # includes UnicodeDecodeError
+        raise forms.ValidationError(
+            "The file is not valid JSON: %(error)s",
+            params={"error": error},
+            code="invalid_json",
+        ) from error
+    if data is None:
+        raise forms.ValidationError("JSON data must be non-null.", code="null_json")
+    return data
+
+
 class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
     """Form to register a schema by naming it and uploading a JSON file."""
 
@@ -52,31 +90,8 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
     def clean_file(self) -> object:
         """Parse the uploaded file and check it is a Draft 2020-12 JSON Schema."""
         uploaded = self.cleaned_data["file"]
-        if uploaded.size > settings.SCHEMA_UPLOAD_MAX_BYTES:
-            raise forms.ValidationError(
-                "The file is too large: %(size)s bytes. The maximum is %(max)s bytes.",
-                params={
-                    "size": f"{uploaded.size:,}",
-                    "max": f"{settings.SCHEMA_UPLOAD_MAX_BYTES:,}",
-                },
-                code="too_large",
-            )
-        try:
-            definition = json.loads(
-                uploaded.read().decode("utf-8-sig"),
-                object_pairs_hook=_reject_duplicate_keys,
-                parse_constant=_reject_constant,
-            )
-        except ValueError as error:  # includes UnicodeDecodeError
-            raise forms.ValidationError(
-                "The file is not valid JSON: %(error)s",
-                params={"error": error},
-                code="invalid_json",
-            ) from error
-        if definition is None:
-            raise forms.ValidationError(
-                "The file must contain a JSON Schema, not null.", code="null_schema"
-            )
+        definition = _validate_json_file(uploaded, settings.SCHEMA_UPLOAD_MAX_BYTES)
+
         validate_registered_schema(definition)
         self.assumed_draft = not (
             isinstance(definition, dict) and "$schema" in definition
@@ -87,4 +102,38 @@ class RegisteredSchemaAddForm(forms.ModelForm[RegisteredSchema]):
     def save(self, commit: bool = True) -> RegisteredSchema:
         """Store the parsed JSON as the schema definition."""
         self.instance.definition = self.cleaned_data["definition"]
+        return super().save(commit=commit)
+
+
+class RecordAddForm(forms.ModelForm[Record]):
+    """Form to add a record by uploading a JSON file."""
+
+    file = forms.FileField(label="Record file", help_text="A UTF-8 encoded JSON file.")
+
+    class Meta:
+        """Form options."""
+
+        model = Record
+        fields = ("schema", "file")
+
+    def clean_file(self) -> object:
+        """Parse the uploaded file as JSON and return the parsed value."""
+        uploaded = self.cleaned_data["file"]
+        data = _validate_json_file(uploaded, settings.RECORD_UPLOAD_MAX_BYTES)
+        self.cleaned_data["data"] = data
+        return uploaded
+
+    def clean(self) -> dict[str, object] | None:
+        """Validate the record against the schema."""
+        cleaned_data = super().clean()
+        if cleaned_data:
+            schema = cleaned_data.get("schema")
+            data = cleaned_data.get("data")
+            if schema and data:
+                validate_record(data, schema.definition)
+        return cleaned_data
+
+    def save(self, commit: bool = True) -> Record:
+        """Store the parsed JSON as the record data."""
+        self.instance.data = self.cleaned_data["data"]
         return super().save(commit=commit)

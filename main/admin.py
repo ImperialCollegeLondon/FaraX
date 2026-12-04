@@ -19,8 +19,8 @@ from django.db.models import QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest
 
-from .forms import RegisteredSchemaAddForm
-from .models import RegisteredSchema, User
+from .forms import RecordAddForm, RegisteredSchemaAddForm
+from .models import Record, RegisteredSchema, User
 
 
 @admin.register(RegisteredSchema)
@@ -134,6 +134,49 @@ class SafeUserAdmin(DjangoUserAdmin[User]):
         if not request.user.is_superuser:
             queryset = queryset.exclude(is_superuser=True)
         super().delete_queryset(request, queryset)
+
+
+@admin.register(Record)
+class RecordAdmin(admin.ModelAdmin[Record]):
+    """Admin for records: show the schema and the data."""
+
+    list_display = ("id", "schema", "truncated_pretty_data")
+    search_fields = ("schema__name",)
+    readonly_fields = ("pretty_data",)
+
+    PRETTY_DATA_MAX_LENGTH = 150
+    """Truncate the pretty-printed JSON after specified number of characters."""
+
+    @admin.display(description="Data")
+    def pretty_data(self, obj: Record) -> str:
+        """Return the record data as indented JSON."""
+        return json.dumps(obj.data, indent=2)
+
+    @admin.display(description="Data")
+    def truncated_pretty_data(self, obj: Record) -> str:
+        """Return the record data as indented JSON, truncated for the list view."""
+        output = self.pretty_data(obj)
+        if len(output) > self.PRETTY_DATA_MAX_LENGTH:
+            output = output[: self.PRETTY_DATA_MAX_LENGTH] + "..."
+        return output
+
+    def get_fields(
+        self, request: HttpRequest, obj: Record | None = None
+    ) -> tuple[str, ...]:
+        """Show the file field when adding and the data when viewing."""
+        return ("schema", "file") if obj is None else ("schema", "pretty_data")
+
+    def get_form(
+        self,
+        request: HttpRequest,
+        obj: Record | None = None,
+        change: bool = False,
+        **kwargs: object,
+    ) -> type[ModelForm[Record]]:
+        """Use the upload form when adding."""
+        if obj is None:
+            kwargs["form"] = RecordAddForm
+        return super().get_form(request, obj, change, **kwargs)
 
 
 # A model can only be registered once, so remove any existing registration first.

@@ -55,6 +55,21 @@ immutability from
 without references by `main.validate`, both in `RegisteredSchemaAddForm` and in
 `RegisteredSchema.save()`; see the [schema registry design](schema-registry.md).
 
+## Records
+
+`main.Record` holds a foreign key to the `RegisteredSchema` it conforms to and the
+record's `data` (a `JSONField`). The schema reference uses `PROTECT`, so a schema with
+records cannot be deleted. `Record.save()` validates the data against the schema's
+definition with `main.validate.validate_record`, which uses `jsonschema`'s Draft 2020-12
+validator (whatever `$schema` the definition declares) and raises a Django
+`ValidationError` with code `invalid_record`. Bulk operations and direct SQL are not
+checked.
+
+Records are added in Django Admin by choosing a schema and uploading a JSON file, which
+is subject to the same size and JSON parsing checks as schema uploads (see
+[Upload limits](index.md#upload-limits)). Only the parsed JSON is stored; the file is
+not kept and does not use the File Store. The change page shows the data read-only.
+
 ## File Store
 
 Raw Files are kept unchanged in the File Store, not in the database (see

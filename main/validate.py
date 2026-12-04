@@ -5,11 +5,25 @@ Only validation logic that is common across models and forms should be placed he
 
 import json
 
+import jsonschema
 from django.core.exceptions import ValidationError
 from jsonschema import Draft202012Validator, SchemaError
 from referencing.jsonschema import DRAFT202012
 
-DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
+
+def validate_record(instance: object, schema: dict[str, object]) -> None:
+    """Validate a record against its schema."""
+    try:
+        Draft202012Validator(schema).validate(instance)
+    except jsonschema.ValidationError as e:
+        raise ValidationError(
+            "The record does not conform to the schema. Field - %(field)s: %(error)s",
+            params={"field": e.json_path, "error": e.message},
+            code="invalid_record",
+        ) from e
+
+
+DRAFT_2020_12_URI = "https://json-schema.org/draft/2020-12/schema"
 """The `$schema` URI of JSON Schema Draft 2020-12, the only supported draft."""
 
 
@@ -23,15 +37,16 @@ def validate_registered_schema(definition: bool | dict[str, object]) -> None:
         ValidationError: If a `$schema` other than Draft 2020-12 is declared, the
             definition is not a valid schema, or it uses `$ref` or `$dynamicRef`.
     """
-    if isinstance(definition, dict) and definition.get("$schema", DRAFT_2020_12) != (
-        DRAFT_2020_12
+    if (
+        isinstance(definition, dict)
+        and definition.get("$schema", DRAFT_2020_12_URI) != DRAFT_2020_12_URI
     ):
         raise ValidationError(
             "The schema declares $schema %(declared)s, but only Draft 2020-12 "
             "(%(supported)s) is supported.",
             params={
                 "declared": json.dumps(definition["$schema"]),
-                "supported": DRAFT_2020_12,
+                "supported": DRAFT_2020_12_URI,
             },
             code="unsupported_draft",
         )
