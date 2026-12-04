@@ -36,6 +36,12 @@ Admin are also made staff by `SafeUserAdmin`. `SafeUserAdmin` stops non-superuse
 anyone a superuser or changing or deleting superuser accounts. Accounts that are not
 staff cannot use the admin site.
 
+## Application authentication
+
+FaraX uses Django's built-in `LoginView` and `LogoutView` at `/accounts/login/` and
+`/accounts/logout/`. Successful sign-in without a safe `next` destination opens the protected
+landing page at `/`. That page links to Django Admin only for staff users.
+
 ## Schema registry (proposed)
 
 `main.RegisteredSchema` holds a schema's unique, case-sensitive display name and its
@@ -54,7 +60,7 @@ without references by `main.validate`, both in `RegisteredSchemaAddForm` and in
 `main.Record` holds a foreign key to the `RegisteredSchema` it conforms to and the
 record's `data` (a `JSONField`). The schema reference uses `PROTECT`, so a schema with
 records cannot be deleted. `Record.save()` validates the data against the schema's
-definition with `main.validate.validate_schema`, which uses `jsonschema`'s Draft 2020-12
+definition with `main.validate.validate_record`, which uses `jsonschema`'s Draft 2020-12
 validator (whatever `$schema` the definition declares) and raises a Django
 `ValidationError` with code `invalid_record`. Bulk operations and direct SQL are not
 checked.

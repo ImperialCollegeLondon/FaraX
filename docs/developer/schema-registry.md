@@ -35,9 +35,6 @@ dependent model so far is `main.Record` (see
 with records cannot be deleted. Records are validated with Draft 2020-12 regardless of
 the definition's `$schema`, until draft handling is implemented.
 
-Not yet implemented: draft handling (including draft immutability) and exact decimal
-numbers. Parts of the design below describing these are still proposals.
-
 ## Scope and permissions
 
 The registry will let administrators upload JSON Schema documents through Django Admin

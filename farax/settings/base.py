@@ -102,6 +102,7 @@ else:
 
 
 AUTH_USER_MODEL = "main.User"
+LOGIN_REDIRECT_URL = "home"
 
 
 # Password validation

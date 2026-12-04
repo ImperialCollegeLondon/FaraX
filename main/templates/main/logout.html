@@ -1,0 +1,9 @@
+{% extends "main/base.html" %}
+
+{% block title %}Signed out{% endblock title %}
+
+{% block content %}
+  <h1>Signed out</h1>
+  <p>You have been signed out of FaraX.</p>
+  <a href="{% url 'login' %}">Sign in again</a>
+{% endblock content %}
