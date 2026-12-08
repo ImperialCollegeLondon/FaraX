@@ -1,7 +1,7 @@
 # Developer Guide
 
 !!! note
-    This page is a stub. It will be expanded as the project develops.
+This page is a stub. It will be expanded as the project develops.
 
 This documentation is intended for both humans and AI assistants and should be kept in
 sync with changes in the codebase.
@@ -122,25 +122,25 @@ export DJANGO_SETTINGS_MODULE=farax.settings.production
 Debug mode is always off. The following environment variables are required, and Django
 refuses to start if any of them is missing (see also `.env.example`):
 
-| Variable | Purpose |
-| --- | --- |
-| `DJANGO_SECRET_KEY` | Django's secret key; a long random string kept out of git. |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated host names the site is served from. |
-| `POSTGRES_DB` | Name of the PostgreSQL database. |
-| `POSTGRES_USER` | PostgreSQL user to connect as. |
-| `POSTGRES_PASSWORD` | Password of the PostgreSQL user. |
-| `POSTGRES_HOST` | Address of the PostgreSQL server. |
-| `POSTGRES_PORT` | Port of the PostgreSQL server. |
+| Variable               | Purpose                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `DJANGO_SECRET_KEY`    | Django's secret key; a long random string kept out of git. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated host names the site is served from.        |
+| `POSTGRES_DB`          | Name of the PostgreSQL database.                           |
+| `POSTGRES_USER`        | PostgreSQL user to connect as.                             |
+| `POSTGRES_PASSWORD`    | Password of the PostgreSQL user.                           |
+| `POSTGRES_HOST`        | Address of the PostgreSQL server.                          |
+| `POSTGRES_PORT`        | Port of the PostgreSQL server.                             |
 
 Email is sent over SMTP. These variables are optional, and empty values count as unset:
 
-| Variable | Purpose | Default |
-| --- | --- | --- |
-| `DJANGO_EMAIL_HOST` | Address of the SMTP server. | `localhost` |
-| `DJANGO_EMAIL_PORT` | Port of the SMTP server, a whole number. | 587 with TLS, otherwise 25 |
-| `DJANGO_EMAIL_HOST_USER` | User to log in to the SMTP server as. | don't log in |
-| `DJANGO_EMAIL_HOST_PASSWORD` | Password of the SMTP user. | don't log in |
-| `DJANGO_EMAIL_USE_TLS` | `true` to use STARTTLS, `false` not to (`1`/`0`, `yes`/`no` and `on`/`off` also work). | `false` |
+| Variable                     | Purpose                                                                                | Default                    |
+| ---------------------------- | -------------------------------------------------------------------------------------- | -------------------------- |
+| `DJANGO_EMAIL_HOST`          | Address of the SMTP server.                                                            | `localhost`                |
+| `DJANGO_EMAIL_PORT`          | Port of the SMTP server, a whole number.                                               | 587 with TLS, otherwise 25 |
+| `DJANGO_EMAIL_HOST_USER`     | User to log in to the SMTP server as.                                                  | don't log in               |
+| `DJANGO_EMAIL_HOST_PASSWORD` | Password of the SMTP user.                                                             | don't log in               |
+| `DJANGO_EMAIL_USE_TLS`       | `true` to use STARTTLS, `false` not to (`1`/`0`, `yes`/`no` and `on`/`off` also work). | `false`                    |
 
 Django refuses to start if `DJANGO_EMAIL_PORT` or `DJANGO_EMAIL_USE_TLS` can't be
 understood. Django 6.1 configures email through the `MAILERS` setting rather than the
@@ -180,6 +180,7 @@ uv run mkdocs serve              # preview the documentation
 - [Conventions](conventions.md): rules for Django code, settings, tests and Docker.
 - [Contributing](contributing.md): the contribution workflow.
 - [Schema registry design](schema-registry.md): the proposed approach for registering JSON Schemas.
+- [Workflow and Submission design](workflows.md): the proposed approach for processing submitted data with Workflows.
 - [Deployment](deployment.md): the deployment instructions using docker-compose.
 - Architecture decision records:
     - [0001 Single repository for all components](../adr/0001-single-repository.md)
