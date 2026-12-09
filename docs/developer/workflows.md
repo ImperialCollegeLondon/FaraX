@@ -80,8 +80,10 @@ status: Pending, Running, Accepted, Rejected or Failed. For the PoC only the sta
 stored, and only members of the Admin group can make and view Submissions. A data
 migration gives the group the permissions it needs.
 
-A Submission without a Workflow accepts `.jsonl` files (one candidate Record per line)
-and `.json` files (one candidate Record each); anything else is Rejected. It goes through
+A Submission without a Workflow accepts `.jsonl` files (one candidate Record per line),
+the preferred format for many Records, and `.json` files holding either one candidate
+Record or a list of them (useful when Records are too big to read on one line); anything
+else is Rejected. It goes through
 the queue like any other Submission.
 
 All candidate Records are stored in one transaction, and only if every one passes
