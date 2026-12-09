@@ -60,19 +60,41 @@ administrator can upload to register a schema. `DJANGO_RECORD_UPLOAD_MAX_BYTES` 
 same for record files. Both default to 512,000 bytes and must be positive whole numbers;
 Django refuses to start otherwise.
 
+### Background worker
+
+FaraX processes work in the background, outside the web request that creates it (for
+example, a Submission is saved as Pending and a worker later processes it), with
+[huey](https://huey.readthedocs.io/) (see [ADR 0005](../adr/0005-huey-for-background-tasks.md)). A separate worker process
+picks tasks up from a queue stored in the database:
+PostgreSQL when `POSTGRES_DB` is set, otherwise the SQLite file `db/huey.sqlite3`.
+
+Start the worker in a second terminal, next to `runserver`, with the same environment:
+
+```bash
+uv run python manage.py create_huey_tables   # once, only needed with PostgreSQL
+uv run python manage.py run_huey
+```
+
+The worker logs to the terminal it runs in; stop it with `Ctrl+C`.
+
+The tests run tasks in huey's immediate mode (see `tests/conftest.py`): a task runs as
+soon as it is called, in the same process, so they need no worker.
+
 ### Running with Docker Compose
 
 Docker Compose runs the full base stack, the web app and PostgreSQL 18, with nothing
-installed but Docker. `docker-compose.yml` defines two services:
+installed but Docker. `docker-compose.yml` defines three services:
 
 - `web`, built from the `Dockerfile`, applies any pending migrations and then runs
   Django's development server at `http://127.0.0.1:8000/`. The repository is mounted
   read-only into the container, so the server reloads when you edit the source code but
   the container can't change it. Rebuild the image (`docker compose build`) only after
   changing dependencies.
+- `worker` runs the [background worker](#background-worker) from the same image and
+  settings as `web`, with the File Store mounted.
 - `postgres` runs PostgreSQL 18.
 
-Both read the git-ignored `.env` file, created from `.env.example`. The database and the
+All read the git-ignored `.env` file, created from `.env.example`. The database and the
 File Store are kept on the named volumes `postgres` and `media`, so their contents
 survive `docker compose down`. Use `docker compose down -v` to delete them.
 

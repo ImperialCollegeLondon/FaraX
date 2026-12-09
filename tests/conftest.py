@@ -6,6 +6,16 @@ from django.contrib.auth.models import Group
 from main.models import RegisteredSchema
 
 
+@pytest.fixture(autouse=True)
+def run_huey():
+    """Run background tasks straight away, without a worker."""
+    from huey.contrib.djhuey import HUEY
+
+    HUEY.immediate = True
+    yield HUEY
+    HUEY.immediate = False
+
+
 @pytest.fixture
 def superuser_client(client, django_user_model):
     """A client logged in as a superuser."""

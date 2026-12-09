@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "huey.contrib.djhuey",
     "main",
 ]
 
@@ -99,6 +100,42 @@ else:
             "NAME": BASE_DIR / "db" / "db.sqlite3",
         }
     }
+
+# The queue lives in PostgreSQL when POSTGRES_DB is set, otherwise aSQLite
+# service is needed.
+#
+# In immediate mode huey ignores most other settings and runs tasks in the calling
+# process instead of a worker. It is off here, even though DEBUG is on, so that
+# development behaves like production and needs a running worker (see the developer
+# guide). The tests turn it on (see tests/conftest.py).
+#
+# See https://huey.readthedocs.io/en/latest/consumer.html#worker-types for choosing
+# "worker_type".
+
+HUEY: dict[str, object]
+if "POSTGRES_DB" in os.environ:
+    HUEY = dict(
+        huey_class="huey.PostgresHuey",
+        name="farax",
+        immediate=False,  #
+        consumer=dict(workers=2, worker_type="process"),
+        create_tables=False,
+        connection=dict(
+            dbname=os.environ["POSTGRES_DB"],
+            user=os.environ.get("POSTGRES_USER", ""),
+            password=os.environ.get("POSTGRES_PASSWORD", ""),
+            host=os.environ.get("POSTGRES_HOST", "localhost"),
+            port=os.environ.get("POSTGRES_PORT", "5432"),
+        ),
+    )
+else:
+    HUEY = dict(
+        huey_class="huey.SqliteHuey",
+        name="farax",
+        immediate=DEBUG,
+        consumer=dict(workers=2, worker_type="process"),
+        connection=dict(filename=str(BASE_DIR / "db" / "huey.sqlite3")),
+    )
 
 
 AUTH_USER_MODEL = "main.User"

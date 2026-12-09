@@ -20,6 +20,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  # Background worker: same image and settings as web, runs the queued tasks.
+  worker:
+    build: .
+    # Create huey's queue tables (web migrates the main database), then wait for work.
+    command: sh -c "python manage.py create_huey_tables && python manage.py run_huey"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      DJANGO_MEDIA_ROOT: /data/media
+    volumes:
+      - .:/app:ro
+      - media:/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
   postgres:
     image: postgres:18
     env_file: .env

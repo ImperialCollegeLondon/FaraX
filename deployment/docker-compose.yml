@@ -18,6 +18,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  worker:
+    image: ghcr.io/imperialcollegelondon/farax:latest
+    env_file: .env
+    command:
+      - bash
+      - -c
+      - |
+        python manage.py create_huey_tables
+        python manage.py run_huey
+    volumes:
+      - media:/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   proxy:
     image: caddy:2.11-alpine
     depends_on:
