@@ -27,6 +27,7 @@ local development (see
 | ---------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web`      | `ghcr.io/imperialcollegelondon/farax:latest` | FaraX, served by [Gunicorn] with two workers. On every start it applies database migrations and collects static files.                                     |
 | `proxy`    | `caddy:2.11-alpine`                          | [Caddy] reverse proxy. It listens on ports 80 and 443, gets and renews an HTTPS certificate for your domain automatically, and forwards requests to `web`. |
+| `worker`   | `ghcr.io/imperialcollegelondon/farax:latest` | The background worker. It runs queued tasks, such as processing Submissions, using the same image, settings and `media` volume as `web`.                   |
 | `postgres` | `postgres:18`                                | The database.                                                                                                                                              |
 
 Unlike the development setup, the `web` service uses the published FaraX image rather than
@@ -126,13 +127,13 @@ docker compose exec web python manage.py createsuperuser
 
 Run these from `deployment/`.
 
-| Task                                    | Command                                               |
-| --------------------------------------- | ----------------------------------------------------- |
-| View logs                               | `docker compose logs -f web` (or `proxy`, `postgres`) |
-| Restart a service                       | `docker compose restart web`                          |
-| Stop everything, keeping data           | `docker compose down`                                 |
-| Stop everything and **delete all data** | `docker compose down -v`                              |
-| Run a management command                | `docker compose exec web python manage.py <command>`  |
+| Task                                    | Command                                                         |
+| --------------------------------------- | --------------------------------------------------------------- |
+| View logs                               | `docker compose logs -f web` (or `worker`, `proxy`, `postgres`) |
+| Restart a service                       | `docker compose restart web`                                    |
+| Stop everything, keeping data           | `docker compose down`                                           |
+| Stop everything and **delete all data** | `docker compose down -v`                                        |
+| Run a management command                | `docker compose exec web python manage.py <command>`            |
 
 All services restart automatically after a crash or a reboot of the VM, unless you
 stopped them yourself with `docker compose stop` or `docker compose down`.
