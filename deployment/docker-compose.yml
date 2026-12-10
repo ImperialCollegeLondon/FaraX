@@ -8,6 +8,7 @@ services:
       - -c
       - |
         python manage.py migrate
+        python manage.py create_huey_tables
         python manage.py collectstatic
         gunicorn farax.wsgi:application --bind 0.0.0.0:8000 --workers 2 --worker-tmp-dir /tmp --access-logfile - --error-logfile -
     volumes:
