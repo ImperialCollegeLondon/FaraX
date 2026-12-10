@@ -101,13 +101,14 @@ else:
         }
     }
 
-# The queue lives in PostgreSQL when POSTGRES_DB is set, otherwise aSQLite
-# service is needed.
+# The queue lives in PostgreSQL when POSTGRES_DB is set, otherwise in a local SQLite
+# file, so no extra service is needed.
 #
 # In immediate mode huey ignores most other settings and runs tasks in the calling
-# process instead of a worker. It is off here, even though DEBUG is on, so that
-# development behaves like production and needs a running worker (see the developer
-# guide). The tests turn it on (see tests/conftest.py).
+# process instead of a worker. It is off for PostgreSQL (production) and follows DEBUG
+# for SQLite (local development). To run a local worker with `manage.py run_huey`,
+# turn DEBUG off, as huey refuses to start a consumer in immediate mode. The tests
+# always turn it on (see tests/conftest.py).
 #
 # See https://huey.readthedocs.io/en/latest/consumer.html#worker-types for choosing
 # "worker_type".
@@ -120,10 +121,10 @@ if "POSTGRES_DB" in os.environ:
         immediate=False,
         consumer=dict(workers=2, worker_type="process"),
         # By default PostgresHuey connects to the database and creates its tables as
-        # soon as the module is imported so every Django commands neeas a live
-        # PostgreSQL. We can turn it off with create_table=False and let
-        # `manage.py create_huey_tables`, which the web and worker services run on
-        # start. This doesn't apply to SqliteHuey which creates its own local file.
+        # soon as the module is imported, so every Django command would need a live
+        # PostgreSQL. We turn that off with create_tables=False and instead run
+        # `manage.py create_huey_tables`, which the web and worker services do on
+        # start. This doesn't apply to SqliteHuey, which creates its own local file.
         create_tables=False,
         connection=dict(
             dbname=os.environ["POSTGRES_DB"],
@@ -137,7 +138,7 @@ else:
     HUEY = dict(
         huey_class="huey.SqliteHuey",
         name="farax",
-        immediate=DEBUG,
+        immediate=DEBUG,  # True in dev/False in Prod
         consumer=dict(workers=2, worker_type="process"),
         connection=dict(filename=str(BASE_DIR / "db" / "huey.sqlite3")),
     )
