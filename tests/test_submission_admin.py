@@ -24,7 +24,7 @@ def files(*names: str, content: bytes = b"a,b\r\n1,2\r\n"):
 def add(client, schema, uploads):
     """Post the add form."""
     return client.post(
-        reverse("admin:main_submission_add"), {"schema": schema.pk, "files": uploads}
+        reverse("admin:main_submission_add"), {"schema": schema.pk, "uploads": uploads}
     )
 
 
@@ -59,7 +59,7 @@ def test_files_required(superuser_client, simple_schema):
     response = add(superuser_client, simple_schema, [])
 
     assert response.status_code == HTTPStatus.OK
-    assert "files" in response.context["adminform"].errors
+    assert "uploads" in response.context["adminform"].errors
     assert not Submission.objects.exists()
 
 
@@ -68,7 +68,7 @@ def test_duplicate_file_names(superuser_client, simple_schema):
     response = add(superuser_client, simple_schema, files("a.csv", "a.csv"))
 
     assert response.status_code == HTTPStatus.OK
-    error = response.context["adminform"].errors.as_data()["files"][0]
+    error = response.context["adminform"].errors.as_data()["uploads"][0]
     assert error.code == "duplicate_file_name"
     assert "a.csv" in error.messages[0]
     assert not Submission.objects.exists()

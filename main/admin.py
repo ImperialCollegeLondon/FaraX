@@ -205,7 +205,7 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
     ) -> tuple[str, ...]:
         """Show the upload when adding and the files and status when viewing."""
         if obj is None:
-            return ("schema", "workflow", "files")
+            return ("schema", "workflow", "uploads")
         return ("schema", "workflow", "file_names", "status")
 
     def save_model(
@@ -217,7 +217,7 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
     ) -> None:
         """Save the submission and its uploaded files as Raw Files."""
         super().save_model(request, obj, form, change)
-        for uploaded in form.cleaned_data["files"]:
+        for uploaded in form.cleaned_data["uploads"]:
             RawFile.objects.create(submission=obj, file=uploaded)
 
     def has_change_permission(

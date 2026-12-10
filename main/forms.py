@@ -146,7 +146,7 @@ class MultipleFileInput(forms.ClearableFileInput):
 
 
 class MultipleFileField(forms.FileField):
-    """A file field that cleans to a list of uploaded files."""
+    """A file field that converts uploaded file to a list of uploaded files."""
 
     widget = MultipleFileInput
 
@@ -160,7 +160,7 @@ class MultipleFileField(forms.FileField):
 class SubmissionAddForm(forms.ModelForm[Submission]):
     """Form to create a submission by choosing a schema and uploading files."""
 
-    files = MultipleFileField(  # type: ignore[assignment]
+    uploads = MultipleFileField(
         label="Files", help_text="One or more files, with different names."
     )
 
@@ -170,9 +170,9 @@ class SubmissionAddForm(forms.ModelForm[Submission]):
         model = Submission
         fields = ("schema", "workflow")
 
-    def clean_files(self) -> list[UploadedFile[bytes]]:
+    def clean_uploads(self) -> list[UploadedFile[bytes]]:
         """Refuse two files with the same name."""
-        files: list[UploadedFile[bytes]] = self.cleaned_data["files"]
+        files: list[UploadedFile[bytes]] = self.cleaned_data["uploads"]
         names = [file.name or "" for file in files]
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
