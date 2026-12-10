@@ -11,5 +11,6 @@ Tests use huey's immediate mode, which runs tasks straight away without a worker
 
 ## Consequences
 
-- With PostgreSQL, the queue tables are created by `manage.py create_huey_tables`, which
-  the Compose services run on start.
+- With PostgreSQL, the queue tables are created by `manage.py create_huey_tables`, not
+  by huey on import, so Django commands such as `check` don't need a database. The `web`
+  and `worker` services both run it on start, so the tables exist whichever starts first.

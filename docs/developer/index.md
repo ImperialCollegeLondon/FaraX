@@ -71,7 +71,7 @@ PostgreSQL when `POSTGRES_DB` is set, otherwise the SQLite file `db/huey.sqlite3
 Start the worker in a second terminal, next to `runserver`, with the same environment:
 
 ```bash
-uv run python manage.py create_huey_tables   # once, only needed with PostgreSQL
+uv run python manage.py create_huey_tables   # only needed with PostgreSQL
 uv run python manage.py run_huey
 ```
 

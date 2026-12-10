@@ -122,7 +122,7 @@ class SafeUserAdmin(DjangoUserAdmin[User]):
         self,
         request: HttpRequest,
         action_location: ActionLocation = ActionLocation.CHANGE_LIST,
-    ) -> dict[str, Action | None]:
+    ) -> dict[str, Action]:
         """Remove bulk delete for non-superusers, as it skips the per-user check."""
         actions = super().get_actions(request, action_location)
         if not request.user.is_superuser:

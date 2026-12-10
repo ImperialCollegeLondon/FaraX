@@ -117,8 +117,13 @@ if "POSTGRES_DB" in os.environ:
     HUEY = dict(
         huey_class="huey.PostgresHuey",
         name="farax",
-        immediate=False,  #
+        immediate=False,
         consumer=dict(workers=2, worker_type="process"),
+        # By default PostgresHuey connects to the database and creates its tables as
+        # soon as the module is imported so every Django commands neeas a live
+        # PostgreSQL. We can turn it off with create_table=False and let
+        # `manage.py create_huey_tables`, which the web and worker services run on
+        # start. This doesn't apply to SqliteHuey which creates its own local file.
         create_tables=False,
         connection=dict(
             dbname=os.environ["POSTGRES_DB"],
