@@ -27,6 +27,15 @@ for use in FaraX.
 It is registered by an administrator uploading a JSON file; only the parsed JSON is
 stored, and the upload is not a Raw File.
 
+**Submission**:
+A set of one or more Raw Files that an Admin submits together for a Registered Schema
+and which are processed via a specified workflow, which is optional. A Submission accepts only Raw Files.
+They are saved unchanged in the File Store, and no two files in a Submission may have
+the same name.
+It has a status: Pending, Running, Accepted, Rejected or Failed. A new Submission is
+Pending; nothing processes Submissions yet, so the other statuses are not used.
+Once created, a Submission cannot be changed or deleted by Admins.
+
 **Record**:
 A JSON data object that conforms to a Registered Schema and is checked against it before
 being stored.

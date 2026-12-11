@@ -1,12 +1,13 @@
 """Forms module for the main app."""
 
 import json
+from collections.abc import Sequence
 
 from django import forms
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
-from .models import Record, RegisteredSchema
+from .models import Record, RegisteredSchema, Submission
 from .validate import validate_record, validate_registered_schema
 
 
@@ -137,3 +138,60 @@ class RecordAddForm(forms.ModelForm[Record]):
         """Store the parsed JSON as the record data."""
         self.instance.data = self.cleaned_data["data"]
         return super().save(commit=commit)
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    """A file input that lets the user choose several files."""
+
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """A file field that converts uploaded file to a list of uploaded files."""
+
+    widget = MultipleFileInput
+
+    def clean(
+        self,
+        data: Sequence[UploadedFile[bytes]] | UploadedFile[bytes] | None,
+        initial: object = None,
+    ) -> list[UploadedFile[bytes]]:
+        """Clean each uploaded file, requiring at least one."""
+        items: Sequence[UploadedFile[bytes] | None]
+        # the widget can return a list of files (empty if none were chosen),
+        # a single file, or None.
+        if isinstance(data, Sequence):
+            # [None] makes the parent run its "required" check on an empty list.
+            items = data or [None]
+        else:
+            items = [data]
+        files = [super().clean(item, initial) for item in items]
+        return [file for file in files if file]
+
+
+class SubmissionAddForm(forms.ModelForm[Submission]):
+    """Form to create a submission by choosing a schema and uploading files."""
+
+    uploads = MultipleFileField(
+        label="Files", help_text="One or more files, with different names."
+    )
+
+    class Meta:
+        """Form options."""
+
+        model = Submission
+        fields = ("schema", "workflow")
+
+    def clean_uploads(self) -> list[UploadedFile[bytes]]:
+        """Refuse two files with the same name."""
+        files: list[UploadedFile[bytes]] = self.cleaned_data["uploads"]
+        names = [file.name or "" for file in files]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
+        if duplicates:
+            raise forms.ValidationError(
+                "Files in a submission must have different names. Repeated: "
+                "%(names)s. Nothing was saved.",
+                params={"names": ", ".join(map(str, duplicates))},
+                code="duplicate_file_name",
+            )
+        return files
