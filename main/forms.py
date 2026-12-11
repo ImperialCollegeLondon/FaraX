@@ -1,6 +1,7 @@
 """Forms module for the main app."""
 
 import json
+from collections.abc import Sequence
 
 from django import forms
 from django.conf import settings
@@ -150,10 +151,21 @@ class MultipleFileField(forms.FileField):
 
     widget = MultipleFileInput
 
-    def clean(self, data: object, initial: object = None) -> list[UploadedFile[bytes]]:
+    def clean(
+        self,
+        data: Sequence[UploadedFile[bytes]] | UploadedFile[bytes] | None,
+        initial: object = None,
+    ) -> list[UploadedFile[bytes]]:
         """Clean each uploaded file, requiring at least one."""
-        items = data if isinstance(data, list | tuple) and data else [data]
-        files = [super(MultipleFileField, self).clean(item, initial) for item in items]
+        items: Sequence[UploadedFile[bytes] | None]
+        # the widget can return a list of files (empty if none were chosen),
+        # a single file, or None.
+        if isinstance(data, Sequence):
+            # [None] makes the parent run its "required" check on an empty list.
+            items = data or [None]
+        else:
+            items = [data]
+        files = [super().clean(item, initial) for item in items]
         return [file for file in files if file]
 
 

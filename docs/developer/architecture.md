@@ -77,8 +77,7 @@ not kept and does not use the File Store. The change page shows the data read-on
 `Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. A new Submission is `Pending`;
 nothing processes Submissions yet. Each uploaded file is a `main.RawFile`, which belongs
 to the Submission, keeps its original name in `name` and is saved unchanged in the File
-Store under `raw_files/<submission id>/`. A database constraint makes names unique
-within a Submission.
+Store. A database constraint makes names unique within a Submission.
 
 Submissions are created in Django Admin by choosing a schema, selecting a workflow, and uploading one or more
 files (`SubmissionAddForm`); repeated file names are

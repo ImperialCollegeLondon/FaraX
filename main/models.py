@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Iterable
-from pathlib import Path
 from typing import ClassVar
 
 from django.contrib.auth.models import AbstractUser
@@ -182,11 +181,6 @@ class Submission(models.Model):
         return f"Submission pk={self.pk} of schema={self.schema.name}"
 
 
-def _raw_file_path(instance: RawFile, filename: str) -> str:
-    """Keep each submission's Raw Files in a directory of their own."""
-    return f"raw_files/{instance.submission_id}/{filename}"
-
-
 class RawFile(models.Model):
     """A Raw File uploaded with a submission, kept unchanged in the File Store.
 
@@ -196,7 +190,7 @@ class RawFile(models.Model):
     submission = models.ForeignKey(
         Submission, on_delete=models.CASCADE, related_name="raw_files"
     )
-    file = models.FileField(upload_to=_raw_file_path, max_length=255)
+    file = models.FileField(max_length=255)
     name = models.CharField(max_length=255, editable=False)
 
     class Meta:
@@ -208,24 +202,6 @@ class RawFile(models.Model):
             )
         ]
 
-    def save(
-        self,
-        *,
-        force_insert: bool | tuple[ModelBase, ...] = False,
-        force_update: bool = False,
-        using: str | None = None,
-        update_fields: Iterable[str] | None = None,
-    ) -> None:
-        """Record the uploaded file's name before saving."""
-        if not self.name:
-            self.name = Path(self.file.name or "").name
-        super().save(
-            force_insert=force_insert,
-            force_update=force_update,
-            using=using,
-            update_fields=update_fields,
-        )
-
     def __str__(self) -> str:
         """Return the file name."""
-        return self.name
+        return f"<RawFile name={self.name}>"

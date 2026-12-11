@@ -218,7 +218,9 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
         """Save the submission and its uploaded files as Raw Files."""
         super().save_model(request, obj, form, change)
         for uploaded in form.cleaned_data["uploads"]:
-            RawFile.objects.create(submission=obj, file=uploaded)
+            RawFile.objects.create(
+                submission=obj, file=uploaded, name=uploaded.name or ""
+            )
 
     def has_change_permission(
         self, request: HttpRequest, obj: Submission | None = None
