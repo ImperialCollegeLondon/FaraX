@@ -2,8 +2,9 @@
 services:
   web:
     build: .
-    # Apply any pending migrations, then start the development server.
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    # Apply any pending migrations, create huey's queue tables, then start the
+    # development server.
+    command: sh -c "python manage.py migrate && python manage.py create_huey_tables && python manage.py runserver 0.0.0.0:8000"
     env_file: .env
     environment:
       # Connect to the postgres service below, overriding the values in .env.
@@ -15,6 +16,23 @@ services:
     volumes:
       # Mount the source code read-only so the development server reloads on changes
       # but the container can't change it.
+      - .:/app:ro
+      - media:/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+  # Background worker: same image and settings as web, runs the queued tasks.
+  worker:
+    build: .
+    # Create huey's queue tables if missing (web does too, so whichever starts first
+    # does it), then wait for work.
+    command: sh -c "python manage.py create_huey_tables && python manage.py run_huey"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      DJANGO_MEDIA_ROOT: /data/media
+    volumes:
       - .:/app:ro
       - media:/data/media
     depends_on:

@@ -86,6 +86,14 @@ refused before anything is saved. `SubmissionAdmin` refuses change and delete
 permission, so the page of an existing Submission is read-only. A data migration gives
 the "Admin" group only the add and view permissions for Submissions.
 
+## Workflows
+
+Submitted data will be processed by Workflows, container images run by a background
+[huey] worker, and validated by FaraX before Records are stored (see
+[ADR 0005](../adr/0005-workflows-as-container-images.md),
+[ADR 0006](../adr/0006-huey-for-background-workflows.md) and the
+[Workflow and Submission design](workflows.md)).
+
 ## File Store
 
 Raw Files are kept unchanged in the File Store, not in the database (see
@@ -94,4 +102,5 @@ Raw Files are kept unchanged in the File Store, not in the database (see
 directory set by `DJANGO_MEDIA_ROOT` (a named volume under Docker Compose).
 
 [Django]: https://www.djangoproject.com/
+[huey]: https://huey.readthedocs.io/
 [WhiteNoise]: https://whitenoise.readthedocs.io/
