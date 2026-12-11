@@ -112,8 +112,8 @@ def test_superuser_keeps_full_control(superuser_client, group_admin):
     assert b"delete_selected" in changelist.content
 
 
-def test_admin_group_has_only_user_and_schema_permissions(db):
-    """The Admin group receives only permissions to manage users and schemas."""
+def test_admin_group_has_expected_permissions(db):
+    """The Admin group receives permissions for users, schemas, and workflows."""
     group = Group.objects.get(name="Admin")
 
     assert set(group.permissions.values_list("codename", flat=True)) == {
@@ -125,6 +125,10 @@ def test_admin_group_has_only_user_and_schema_permissions(db):
         "change_registeredschema",
         "delete_registeredschema",
         "view_registeredschema",
+        "add_workflow",
+        "change_workflow",
+        "delete_workflow",
+        "view_workflow",
     }
 
 

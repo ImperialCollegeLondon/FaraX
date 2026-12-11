@@ -9,7 +9,7 @@ discovery. It ingests, validates, stores and visualises research data.
 A user account that can access Django's Admin page. Staff can only do what their permissions allow, so a staff user with no permissions can log in but cannot manage anything.
 
 **Admin**:
-A staff user in the Admin group who can manage user accounts, Registered Schemas and
+A staff user in the Admin group who can manage user accounts, Registered Schemas,
 Workflows, and make Submissions, but cannot manage superuser accounts.
 
 **Raw File**:
@@ -30,6 +30,7 @@ stored, and the upload is not a Raw File.
 **Record**:
 A JSON data object that conforms to a Registered Schema and is checked against it before
 being stored.
+
 A Record either comes from a Submission or is added directly by uploading a JSON file in
 Django Admin; in the latter case only the parsed JSON is stored, and the upload is not a
 Raw File.

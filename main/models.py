@@ -1,14 +1,18 @@
 """Database models for the main app."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.base import ModelBase
 
-from .validate import validate_record, validate_registered_schema
+from .validate import (
+    validate_record,
+    validate_registered_schema,
+    validate_workflow_image,
+)
 
 
 class User(AbstractUser):
@@ -64,40 +68,26 @@ class RegisteredSchema(models.Model):
         """
         if self._state.adding:
             validate_registered_schema(self.definition)
-        stored: object = None
-        if self.pk is not None:
-            try:
-                stored = (
-                    RegisteredSchema.objects.using(using or self._state.db)
-                    .get(pk=self.pk)
-                    .definition
-                )
-            except RegisteredSchema.DoesNotExist:
-                pass
-            else:
-                if _canonical(stored) != _canonical(self.definition):
-                    raise ValidationError(
-                        "A registered definition cannot be changed. Register a new "
-                        "schema instead.",
-                        code="immutable",
-                    )
-                allowed = {
-                    field.name
-                    for field in self._meta.concrete_fields
-                    if not field.primary_key and field.name != "definition"
-                }
-                update_fields = (
-                    allowed
-                    if update_fields is None
-                    else allowed.intersection(update_fields)
-                )
+        existed, update_fields = _enforce_immutable_fields(
+            self,
+            immutable_fields={"definition"},
+            is_changed=lambda stored, current: (
+                _canonical(stored.definition) != _canonical(current.definition)
+            ),
+            error_message=(
+                "A registered definition cannot be changed. Register a new "
+                "schema instead."
+            ),
+            using=using,
+            update_fields=update_fields,
+        )
         super().save(
             force_insert=force_insert,
             force_update=force_update,
             using=using,
             update_fields=update_fields,
         )
-        if not stored:
+        if not existed:
             # The database may normalise the JSON, e.g. 1e20 to an integer.
             self.refresh_from_db(fields=["definition"], using=using)
 
@@ -105,6 +95,50 @@ class RegisteredSchema(models.Model):
 def _canonical(value: object) -> str:
     """Return JSON text that is equal only for identical JSON values."""
     return json.dumps(value, sort_keys=True)
+
+
+def _enforce_immutable_fields[M: models.Model](
+    instance: M,
+    *,
+    immutable_fields: set[str],
+    is_changed: Callable[[M, M], bool],
+    error_message: str,
+    using: str | None,
+    update_fields: Iterable[str] | None,
+) -> tuple[bool, Iterable[str] | None]:
+    """Refuse updates that change immutable fields and exclude them from writes.
+
+    Returns:
+        A ``(existed, update_fields)`` pair, where ``existed`` is True if a row
+        with ``instance.pk`` was already in the database.
+
+    Raises:
+        ValidationError: If an existing row's immutable fields differ from
+            ``instance``.
+    """
+    if instance.pk is None:
+        return False, update_fields
+    stored = (
+        type(instance)
+        ._default_manager.using(using or instance._state.db)
+        .filter(pk=instance.pk)
+        .first()
+    )
+    if stored is None:
+        return False, update_fields
+    if is_changed(stored, instance):
+        raise ValidationError(error_message, code="immutable")
+    mutable_fields = {
+        field.name
+        for field in instance._meta.concrete_fields
+        if not field.primary_key and field.name not in immutable_fields
+    }
+    restricted = (
+        mutable_fields
+        if update_fields is None
+        else mutable_fields.intersection(update_fields)
+    )
+    return True, restricted
 
 
 class Record(models.Model):
@@ -137,3 +171,77 @@ class Record(models.Model):
     def __str__(self) -> str:
         """Return a string representation of the record."""
         return f"Record pk={self.pk} of schema={self.schema.name}"
+
+
+class Workflow(models.Model):
+    """A containerised workflow registered to produce Records for a schema.
+
+    The container image must be pinned by its sha256 digest. Once registered,
+    the image and schema cannot be changed; only the name can be corrected.
+    Bulk updates and direct SQL are not checked.
+    """
+
+    name = models.CharField(max_length=255, unique=True)
+    image = models.CharField(
+        max_length=512,
+        validators=[validate_workflow_image],
+        help_text=(
+            "Container image pinned by digest, e.g. "
+            "ghcr.io/org/workflow@sha256:<64 hex characters>."
+        ),
+    )
+    schema = models.ForeignKey(
+        RegisteredSchema,
+        on_delete=models.PROTECT,
+        help_text="The Registered Schema whose Records this Workflow produces.",
+    )
+
+    def __str__(self) -> str:
+        """Return the display name."""
+        return self.name
+
+    def save(
+        self,
+        *,
+        force_insert: bool | tuple[ModelBase, ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
+        """Save the workflow, refusing an invalid image or changed image/schema.
+
+        A new workflow's image reference is checked with
+        `main.validate.validate_workflow_image`. Updates never write the image or
+        schema columns.
+
+        Args:
+            force_insert: If True, perform an SQL INSERT.
+            force_update: If True, perform an SQL UPDATE.
+            using: The database alias to use.
+            update_fields: The fields to update, or None for all fields.
+
+        Raises:
+            ValidationError: If a new image reference is invalid, or the image or
+                schema differs from the stored one.
+        """
+        if self._state.adding:
+            validate_workflow_image(self.image)
+        _, update_fields = _enforce_immutable_fields(
+            self,
+            immutable_fields={"image", "schema"},
+            is_changed=lambda stored, current: (
+                stored.image != current.image or stored.schema_id != current.schema_id
+            ),
+            error_message=(
+                "A registered workflow's image and schema cannot be changed. "
+                "Register a new workflow instead."
+            ),
+            using=using,
+            update_fields=update_fields,
+        )
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
