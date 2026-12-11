@@ -76,9 +76,10 @@ not kept and does not use the File Store. The change page shows the data read-on
 reference and a foreign key to the `RegisteredSchema` whose Records it produces. The
 schema reference uses `PROTECT`, so a schema with workflows cannot be deleted.
 
-Image references must be pinned by a `sha256` digest without a tag (checked by
-`main.validate.validate_workflow_image` in both the model field validator and
-`Workflow.save()`); FaraX only checks the reference format and does not pull the image.
+Image references must be pinned by a `sha256` digest, with an optional tag for
+readability (checked by `main.validate.validate_workflow_image` in both the model
+field validator and `Workflow.save()`); FaraX only checks the reference format and does
+not pull the image.
 Once registered, `image` and `schema` are immutable: `Workflow.save()` refuses changes
 to either field (while still allowing `name` to be corrected), and `WorkflowAdmin`
 displays them read-only on the change page. Bulk operations and direct SQL are not
