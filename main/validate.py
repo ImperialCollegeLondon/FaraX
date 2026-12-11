@@ -4,11 +4,43 @@ Only validation logic that is common across models and forms should be placed he
 """
 
 import json
+import re
 
 import jsonschema
 from django.core.exceptions import ValidationError
 from jsonschema import Draft202012Validator, SchemaError
 from referencing.jsonschema import DRAFT202012
+
+_REGISTRY_LABEL = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?"
+_REGISTRY = (
+    rf"(?:(?:{_REGISTRY_LABEL}(?:\.{_REGISTRY_LABEL})+|localhost)(?::[0-9]+)?"
+    rf"|{_REGISTRY_LABEL}:[0-9]+)"
+)
+_REPO_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*"
+_DIGEST_IMAGE_RE = re.compile(
+    rf"\A(?:{_REGISTRY}/)?{_REPO_COMPONENT}(?:/{_REPO_COMPONENT})*@sha256:[0-9a-f]{{64}}\Z"
+)
+
+
+def validate_workflow_image(image: str) -> None:
+    """Check that a Workflow image reference is pinned by a sha256 digest.
+
+    Only digest-pinned references without tags are accepted, for example
+    `ghcr.io/some-org/some-workflow@sha256:<64 lowercase hex digits>`.
+
+    Args:
+        image: The container image reference to validate.
+
+    Raises:
+        ValidationError: If the reference is not a valid digest-pinned image
+            reference.
+    """
+    if not _DIGEST_IMAGE_RE.fullmatch(image):
+        raise ValidationError(
+            "Image reference must be pinned by a sha256 digest without a tag, "
+            "for example ghcr.io/org/workflow@sha256:<64 hex characters>.",
+            code="invalid_image",
+        )
 
 
 def validate_record(instance: object, schema: dict[str, object]) -> None:

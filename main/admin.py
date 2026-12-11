@@ -3,8 +3,8 @@
 There are three kinds of account:
 
 1. Superusers have unrestricted access.
-2. Staff in the "Admin" group can manage user accounts, but cannot make anyone a
-   superuser or change or delete a superuser.
+2. Staff in the "Admin" group can manage user accounts, registered schemas and
+   workflows, but cannot make anyone a superuser or change or delete a superuser.
 3. Everyone else is not staff, so Django does not let them into the admin site at all.
 """
 
@@ -20,7 +20,7 @@ from django.forms import ModelForm
 from django.http import HttpRequest
 
 from .forms import RecordAddForm, RegisteredSchemaAddForm
-from .models import Record, RegisteredSchema, User
+from .models import Record, RegisteredSchema, User, Workflow
 
 
 @admin.register(RegisteredSchema)
@@ -122,7 +122,7 @@ class SafeUserAdmin(DjangoUserAdmin[User]):
         self,
         request: HttpRequest,
         action_location: ActionLocation = ActionLocation.CHANGE_LIST,
-    ) -> dict[str, Action | None]:
+    ) -> dict[str, Action]:
         """Remove bulk delete for non-superusers, as it skips the per-user check."""
         actions = super().get_actions(request, action_location)
         if not request.user.is_superuser:
@@ -177,6 +177,21 @@ class RecordAdmin(admin.ModelAdmin[Record]):
         if obj is None:
             kwargs["form"] = RecordAddForm
         return super().get_form(request, obj, change, **kwargs)
+
+
+@admin.register(Workflow)
+class WorkflowAdmin(admin.ModelAdmin[Workflow]):
+    """Admin for workflows: image and schema are read-only after registration."""
+
+    list_display = ("name", "schema", "image")
+    search_fields = ("name", "schema__name", "image")
+    fields = ("name", "schema", "image")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Workflow | None = None
+    ) -> tuple[str, ...]:
+        """Make image and schema read-only once a workflow is registered."""
+        return ("schema", "image") if obj is not None else ()
 
 
 # A model can only be registered once, so remove any existing registration first.

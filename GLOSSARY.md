@@ -9,8 +9,8 @@ discovery. It ingests, validates, stores and visualises research data.
 A user account that can access Django's Admin page. Staff can only do what their permissions allow, so a staff user with no permissions can log in but cannot manage anything.
 
 **Admin**:
-A staff user in the Admin group who can manage user accounts and registered
-schemas but cannot manage superuser accounts.
+A staff user in the Admin group who can manage user accounts, Registered Schemas and
+Workflows, but cannot manage superuser accounts.
 
 **Raw File**:
 A research-data file exactly as uploaded by a user for ingestion, before any processing.
@@ -32,3 +32,9 @@ A JSON data object that conforms to a Registered Schema and is checked against i
 being stored.
 Records are currently added by uploading a JSON file in Django Admin; only the parsed
 JSON is stored, and the upload is not a Raw File.
+
+**Workflow**:
+A self-contained program, packaged as a container image with its own dependencies and
+registered for one Registered Schema, that turns submitted input into Records for that
+schema.
+_Avoid_: Pipeline, processing step, processor, script
