@@ -17,6 +17,7 @@ dependencies = [
     "psycopg[binary]>=3.3.8",
     "whitenoise>=6.12.0",
     "jsonschema>=4.26.0",
+    "huey>=3.5.4",
 ]
 
 [tool.mypy]
@@ -31,6 +32,10 @@ plugins = ["mypy_django_plugin.main"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = "huey.*"
+ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "farax.settings"

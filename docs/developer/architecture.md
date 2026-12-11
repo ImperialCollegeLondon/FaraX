@@ -86,7 +86,15 @@ displays them read-only on the change page. Bulk operations and direct SQL are n
 checked.
 
 Members of the "Admin" group are granted view, add, change and delete permissions for
-Workflows by a data migration.
+Workflows by a data migration
+
+## Workflows and Submissions (proposed)
+
+Submitted data will be processed by Workflows, container images run by a background
+[huey] worker, and validated by FaraX before Records are stored (see
+[ADR 0005](../adr/0005-workflows-as-container-images.md),
+[ADR 0006](../adr/0006-huey-for-background-workflows.md) and the
+[Workflow and Submission design](workflows.md)).
 
 ## File Store
 
@@ -96,4 +104,5 @@ Raw Files are kept unchanged in the File Store, not in the database (see
 directory set by `DJANGO_MEDIA_ROOT` (a named volume under Docker Compose).
 
 [Django]: https://www.djangoproject.com/
+[huey]: https://huey.readthedocs.io/
 [WhiteNoise]: https://whitenoise.readthedocs.io/

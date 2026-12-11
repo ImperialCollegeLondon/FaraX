@@ -1,7 +1,7 @@
 # Developer Guide
 
 !!! note
-    This page is a stub. It will be expanded as the project develops.
+This page is a stub. It will be expanded as the project develops.
 
 This documentation is intended for both humans and AI assistants and should be kept in
 sync with changes in the codebase.
@@ -60,19 +60,41 @@ administrator can upload to register a schema. `DJANGO_RECORD_UPLOAD_MAX_BYTES` 
 same for record files. Both default to 512,000 bytes and must be positive whole numbers;
 Django refuses to start otherwise.
 
+### Background worker
+
+FaraX processes work in the background, outside the web request that creates it (for
+example, a Submission is saved as Pending and a worker later processes it), with
+[huey](https://huey.readthedocs.io/) (see [ADR 0005](../adr/0005-huey-for-background-tasks.md)). A separate worker process
+picks tasks up from a queue stored in the database:
+PostgreSQL when `POSTGRES_DB` is set, otherwise the SQLite file `db/huey.sqlite3`.
+
+Start the worker in a second terminal, next to `runserver`, with the same environment:
+
+```bash
+uv run python manage.py create_huey_tables   # only needed with PostgreSQL
+uv run python manage.py run_huey
+```
+
+The worker logs to the terminal it runs in; stop it with `Ctrl+C`.
+
+The tests run tasks in huey's immediate mode (see `tests/conftest.py`): a task runs as
+soon as it is called, in the same process, so they need no worker.
+
 ### Running with Docker Compose
 
 Docker Compose runs the full base stack, the web app and PostgreSQL 18, with nothing
-installed but Docker. `docker-compose.yml` defines two services:
+installed but Docker. `docker-compose.yml` defines three services:
 
 - `web`, built from the `Dockerfile`, applies any pending migrations and then runs
   Django's development server at `http://127.0.0.1:8000/`. The repository is mounted
   read-only into the container, so the server reloads when you edit the source code but
   the container can't change it. Rebuild the image (`docker compose build`) only after
   changing dependencies.
+- `worker` runs the [background worker](#background-worker) from the same image and
+  settings as `web`, with the File Store mounted.
 - `postgres` runs PostgreSQL 18.
 
-Both read the git-ignored `.env` file, created from `.env.example`. The database and the
+All read the git-ignored `.env` file, created from `.env.example`. The database and the
 File Store are kept on the named volumes `postgres` and `media`, so their contents
 survive `docker compose down`. Use `docker compose down -v` to delete them.
 
@@ -122,25 +144,25 @@ export DJANGO_SETTINGS_MODULE=farax.settings.production
 Debug mode is always off. The following environment variables are required, and Django
 refuses to start if any of them is missing (see also `.env.example`):
 
-| Variable | Purpose |
-| --- | --- |
-| `DJANGO_SECRET_KEY` | Django's secret key; a long random string kept out of git. |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated host names the site is served from. |
-| `POSTGRES_DB` | Name of the PostgreSQL database. |
-| `POSTGRES_USER` | PostgreSQL user to connect as. |
-| `POSTGRES_PASSWORD` | Password of the PostgreSQL user. |
-| `POSTGRES_HOST` | Address of the PostgreSQL server. |
-| `POSTGRES_PORT` | Port of the PostgreSQL server. |
+| Variable               | Purpose                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `DJANGO_SECRET_KEY`    | Django's secret key; a long random string kept out of git. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated host names the site is served from.        |
+| `POSTGRES_DB`          | Name of the PostgreSQL database.                           |
+| `POSTGRES_USER`        | PostgreSQL user to connect as.                             |
+| `POSTGRES_PASSWORD`    | Password of the PostgreSQL user.                           |
+| `POSTGRES_HOST`        | Address of the PostgreSQL server.                          |
+| `POSTGRES_PORT`        | Port of the PostgreSQL server.                             |
 
 Email is sent over SMTP. These variables are optional, and empty values count as unset:
 
-| Variable | Purpose | Default |
-| --- | --- | --- |
-| `DJANGO_EMAIL_HOST` | Address of the SMTP server. | `localhost` |
-| `DJANGO_EMAIL_PORT` | Port of the SMTP server, a whole number. | 587 with TLS, otherwise 25 |
-| `DJANGO_EMAIL_HOST_USER` | User to log in to the SMTP server as. | don't log in |
-| `DJANGO_EMAIL_HOST_PASSWORD` | Password of the SMTP user. | don't log in |
-| `DJANGO_EMAIL_USE_TLS` | `true` to use STARTTLS, `false` not to (`1`/`0`, `yes`/`no` and `on`/`off` also work). | `false` |
+| Variable                     | Purpose                                                                                | Default                    |
+| ---------------------------- | -------------------------------------------------------------------------------------- | -------------------------- |
+| `DJANGO_EMAIL_HOST`          | Address of the SMTP server.                                                            | `localhost`                |
+| `DJANGO_EMAIL_PORT`          | Port of the SMTP server, a whole number.                                               | 587 with TLS, otherwise 25 |
+| `DJANGO_EMAIL_HOST_USER`     | User to log in to the SMTP server as.                                                  | don't log in               |
+| `DJANGO_EMAIL_HOST_PASSWORD` | Password of the SMTP user.                                                             | don't log in               |
+| `DJANGO_EMAIL_USE_TLS`       | `true` to use STARTTLS, `false` not to (`1`/`0`, `yes`/`no` and `on`/`off` also work). | `false`                    |
 
 Django refuses to start if `DJANGO_EMAIL_PORT` or `DJANGO_EMAIL_USE_TLS` can't be
 understood. Django 6.1 configures email through the `MAILERS` setting rather than the
@@ -180,6 +202,7 @@ uv run mkdocs serve              # preview the documentation
 - [Conventions](conventions.md): rules for Django code, settings, tests and Docker.
 - [Contributing](contributing.md): the contribution workflow.
 - [Schema registry design](schema-registry.md): the proposed approach for registering JSON Schemas.
+- [Workflow and Submission design](workflows.md): the proposed approach for processing submitted data with Workflows.
 - [Deployment](deployment.md): the deployment instructions using docker-compose.
 - Architecture decision records:
     - [0001 Single repository for all components](../adr/0001-single-repository.md)

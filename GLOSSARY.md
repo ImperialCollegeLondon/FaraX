@@ -9,8 +9,8 @@ discovery. It ingests, validates, stores and visualises research data.
 A user account that can access Django's Admin page. Staff can only do what their permissions allow, so a staff user with no permissions can log in but cannot manage anything.
 
 **Admin**:
-A staff user in the Admin group who can manage user accounts, Registered Schemas and
-Workflows, but cannot manage superuser accounts.
+A staff user in the Admin group who can manage user accounts, Registered Schemas,
+Workflows, and make Submissions, but cannot manage superuser accounts.
 
 **Raw File**:
 A research-data file exactly as uploaded by a user for ingestion, before any processing.
@@ -30,11 +30,39 @@ stored, and the upload is not a Raw File.
 **Record**:
 A JSON data object that conforms to a Registered Schema and is checked against it before
 being stored.
-Records are currently added by uploading a JSON file in Django Admin; only the parsed
-JSON is stored, and the upload is not a Raw File.
+
+A Record either comes from a Submission or is added directly by uploading a JSON file in
+Django Admin; in the latter case only the parsed JSON is stored, and the upload is not a
+Raw File.
+
+**Candidate Record**:
+A JSON data object, produced by a Workflow or included in a Submission's files, that
+becomes a Record only if it passes validation against the Submission's Registered
+Schema.
 
 **Workflow**:
-A self-contained program, packaged as a container image with its own dependencies and
-registered for one Registered Schema, that turns submitted input into Records for that
-schema.
+A self-contained program, packaged with its own dependencies and registered for one
+Registered Schema, that turns submitted input into candidate Records for that schema.
+Input that already has the shape of a Record can be submitted without a Workflow.
 _Avoid_: Pipeline, processing step, processor, script
+
+**Submission**:
+A request to add data to FaraX, made up of a chosen Registered Schema, optionally a
+Workflow, and one or more input files. It is accepted or rejected as a whole, and every
+Record it produces belongs to it.
+_Avoid_: Upload, ingestion job, batch
+
+**Accepted**:
+The outcome of a Submission whose candidate Records all passed validation and were
+stored.
+
+**Rejected**:
+The outcome of a Submission whose data is at fault: its Workflow reported a problem with
+the input, or a candidate Record failed validation. Nothing from it is stored.
+_Avoid_: Invalid, errored
+
+**Failed**:
+The outcome of a Submission that couldn't be processed for reasons other than its data,
+such as a Workflow crashing, exceeding a limit or an image that can't be pulled. Nothing
+from it is stored.
+_Avoid_: Error, crashed
