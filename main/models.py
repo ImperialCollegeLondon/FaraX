@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterable
+from typing import ClassVar
 
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
@@ -137,3 +138,70 @@ class Record(models.Model):
     def __str__(self) -> str:
         """Return a string representation of the record."""
         return f"Record pk={self.pk} of schema={self.schema.name}"
+
+
+# No workflows exist yet
+WORKFLOW_CHOICES: list[tuple[str, str]] = [("", "No workflow")]
+
+
+class Submission(models.Model):
+    """A set of Raw Files submitted for processing against a Registered Schema.
+
+    A new submission is `Pending`. Nothing processes submissions yet, so the other
+    statuses are defined but not used.
+    """
+
+    class Status(models.TextChoices):
+        """Where a submission is in its processing."""
+
+        PENDING = "pending", "Pending"
+        RUNNING = "running", "Running"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+        FAILED = "failed", "Failed"
+
+    schema = models.ForeignKey(
+        RegisteredSchema,
+        on_delete=models.PROTECT,
+        help_text="The schema that this submission is for.",
+    )
+    workflow = models.CharField(
+        max_length=100,
+        choices=WORKFLOW_CHOICES,
+        blank=True,
+        default="",
+        help_text="The workflow to process this submission with, if any.",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status, default=Status.PENDING, editable=False
+    )
+
+    def __str__(self) -> str:
+        """Return a string representation of the submission."""
+        return f"Submission pk={self.pk} of schema={self.schema.name}"
+
+
+class RawFile(models.Model):
+    """A Raw File uploaded with a submission, kept unchanged in the File Store.
+
+    File names are unique within a submission.
+    """
+
+    submission = models.ForeignKey(
+        Submission, on_delete=models.CASCADE, related_name="raw_files"
+    )
+    file = models.FileField(max_length=255)
+    name = models.CharField(max_length=255, editable=False)
+
+    class Meta:
+        """Model options."""
+
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["submission", "name"], name="unique_raw_file_name"
+            )
+        ]
+
+    def __str__(self) -> str:
+        """Return the file name."""
+        return f"<RawFile name={self.name}>"

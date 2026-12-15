@@ -19,8 +19,8 @@ from django.db.models import QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest
 
-from .forms import RecordAddForm, RegisteredSchemaAddForm
-from .models import Record, RegisteredSchema, User
+from .forms import RecordAddForm, RegisteredSchemaAddForm, SubmissionAddForm
+from .models import RawFile, Record, RegisteredSchema, Submission, User
 
 
 @admin.register(RegisteredSchema)
@@ -177,6 +177,67 @@ class RecordAdmin(admin.ModelAdmin[Record]):
         if obj is None:
             kwargs["form"] = RecordAddForm
         return super().get_form(request, obj, change, **kwargs)
+
+
+@admin.register(Submission)
+class SubmissionAdmin(admin.ModelAdmin[Submission]):
+    """Admin for submissions: create with files, then read-only."""
+
+    list_display = ("id", "schema", "workflow", "status")
+    list_filter = ("status",)
+    search_fields = ("schema__name",)
+    readonly_fields = ("status", "file_names")
+
+    def get_form(
+        self,
+        request: HttpRequest,
+        obj: Submission | None = None,
+        change: bool = False,
+        **kwargs: object,
+    ) -> type[ModelForm[Submission]]:
+        """Use the upload form when adding."""
+        if obj is None:
+            kwargs["form"] = SubmissionAddForm
+        return super().get_form(request, obj, change, **kwargs)
+
+    def get_fields(
+        self, request: HttpRequest, obj: Submission | None = None
+    ) -> tuple[str, ...]:
+        """Show the upload when adding and the files and status when viewing."""
+        if obj is None:
+            return ("schema", "workflow", "uploads")
+        return ("schema", "workflow", "file_names", "status")
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: Submission,
+        form: SubmissionAddForm,
+        change: bool,
+    ) -> None:
+        """Save the submission and its uploaded files as Raw Files."""
+        super().save_model(request, obj, form, change)
+        for uploaded in form.cleaned_data["uploads"]:
+            RawFile.objects.create(
+                submission=obj, file=uploaded, name=uploaded.name or ""
+            )
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: Submission | None = None
+    ) -> bool:
+        """Submissions cannot be changed once created."""
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Submission | None = None
+    ) -> bool:
+        """Submissions cannot be deleted."""
+        return False
+
+    @admin.display(description="Files")
+    def file_names(self, obj: Submission) -> str:
+        """Return the names of the submission's Raw Files."""
+        return ", ".join(obj.raw_files.order_by("name").values_list("name", flat=True))
 
 
 # A model can only be registered once, so remove any existing registration first.

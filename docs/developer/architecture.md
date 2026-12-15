@@ -70,7 +70,22 @@ is subject to the same size and JSON parsing checks as schema uploads (see
 [Upload limits](index.md#upload-limits)). Only the parsed JSON is stored; the file is
 not kept and does not use the File Store. The change page shows the data read-only.
 
-## Workflows and Submissions (proposed)
+## Submissions
+
+`main.Submission` holds a foreign key to the `RegisteredSchema`, with
+`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined), and a `status`, one of
+`Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. A new Submission is `Pending`;
+nothing processes Submissions yet. Each uploaded file is a `main.RawFile`, which belongs
+to the Submission, keeps its original name in `name` and is saved unchanged in the File
+Store. A database constraint makes names unique within a Submission.
+
+Submissions are created in Django Admin by choosing a schema, selecting a workflow, and uploading one or more
+files (`SubmissionAddForm`); repeated file names are
+refused before anything is saved. `SubmissionAdmin` refuses change and delete
+permission, so the page of an existing Submission is read-only. A data migration gives
+the "Admin" group only the add and view permissions for Submissions.
+
+## Workflows
 
 Submitted data will be processed by Workflows, container images run by a background
 [huey] worker, and validated by FaraX before Records are stored (see
