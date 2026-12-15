@@ -70,6 +70,24 @@ is subject to the same size and JSON parsing checks as schema uploads (see
 [Upload limits](index.md#upload-limits)). Only the parsed JSON is stored; the file is
 not kept and does not use the File Store. The change page shows the data read-only.
 
+## Workflows
+
+`main.Workflow` holds a workflow's unique display `name`, its container `image`
+reference and a foreign key to the `RegisteredSchema` whose Records it produces. The
+schema reference uses `PROTECT`, so a schema with workflows cannot be deleted.
+
+Image references must be pinned by a `sha256` digest, with an optional tag for
+readability (checked by `main.validate.validate_workflow_image` in both the model
+field validator and `Workflow.save()`); FaraX only checks the reference format and does
+not pull the image.
+Once registered, `image` and `schema` are immutable: `Workflow.save()` refuses changes
+to either field (while still allowing `name` to be corrected), and `WorkflowAdmin`
+displays them read-only on the change page. Bulk operations and direct SQL are not
+checked.
+
+Members of the "Admin" group are granted view, add, change and delete permissions for
+Workflows by a data migration
+
 ## Submissions
 
 `main.Submission` holds a foreign key to the `RegisteredSchema`, with
@@ -85,14 +103,6 @@ refused before anything is saved. `SubmissionAdmin` refuses change and delete
 permission, so the page of an existing Submission is read-only. A data migration gives
 the "Admin" group only the add and view permissions for Submissions.
 
-## Workflows
-
-Submitted data will be processed by Workflows, container images run by a background
-[huey] worker, and validated by FaraX before Records are stored (see
-[ADR 0005](../adr/0005-workflows-as-container-images.md),
-[ADR 0006](../adr/0006-huey-for-background-workflows.md) and the
-[Workflow and Submission design](workflows.md)).
-
 ## File Store
 
 Raw Files are kept unchanged in the File Store, not in the database (see
@@ -101,5 +111,4 @@ Raw Files are kept unchanged in the File Store, not in the database (see
 directory set by `DJANGO_MEDIA_ROOT` (a named volume under Docker Compose).
 
 [Django]: https://www.djangoproject.com/
-[huey]: https://huey.readthedocs.io/
 [WhiteNoise]: https://whitenoise.readthedocs.io/

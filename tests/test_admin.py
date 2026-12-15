@@ -125,6 +125,10 @@ def test_admin_group_has_only_expected_permissions(db):
         "change_registeredschema",
         "delete_registeredschema",
         "view_registeredschema",
+        "add_workflow",
+        "change_workflow",
+        "delete_workflow",
+        "view_workflow",
         "add_submission",
         "view_submission",
     }
