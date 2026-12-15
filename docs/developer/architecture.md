@@ -88,13 +88,20 @@ checked.
 Members of the "Admin" group are granted view, add, change and delete permissions for
 Workflows by a data migration
 
-## Workflows and Submissions (proposed)
+## Submissions
 
-Submitted data will be processed by Workflows, container images run by a background
-[huey] worker, and validated by FaraX before Records are stored (see
-[ADR 0005](../adr/0005-workflows-as-container-images.md),
-[ADR 0006](../adr/0006-huey-for-background-workflows.md) and the
-[Workflow and Submission design](workflows.md)).
+`main.Submission` holds a foreign key to the `RegisteredSchema`, with
+`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined), and a `status`, one of
+`Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. A new Submission is `Pending`;
+nothing processes Submissions yet. Each uploaded file is a `main.RawFile`, which belongs
+to the Submission, keeps its original name in `name` and is saved unchanged in the File
+Store. A database constraint makes names unique within a Submission.
+
+Submissions are created in Django Admin by choosing a schema, selecting a workflow, and uploading one or more
+files (`SubmissionAddForm`); repeated file names are
+refused before anything is saved. `SubmissionAdmin` refuses change and delete
+permission, so the page of an existing Submission is read-only. A data migration gives
+the "Admin" group only the add and view permissions for Submissions.
 
 ## File Store
 
@@ -104,5 +111,4 @@ Raw Files are kept unchanged in the File Store, not in the database (see
 directory set by `DJANGO_MEDIA_ROOT` (a named volume under Docker Compose).
 
 [Django]: https://www.djangoproject.com/
-[huey]: https://huey.readthedocs.io/
 [WhiteNoise]: https://whitenoise.readthedocs.io/
