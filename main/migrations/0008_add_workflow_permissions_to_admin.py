@@ -55,7 +55,7 @@ def remove_workflow_permissions(
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("main", "0006_workflow"),
+        ("main", "0007_workflow"),
     ]
 
     operations = [
