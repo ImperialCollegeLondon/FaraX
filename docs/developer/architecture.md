@@ -72,6 +72,39 @@ is subject to the same size and JSON parsing checks as schema uploads (see
 Only the parsed JSON is stored; the file is not kept and does not use the File Store.
 The change page shows the data read-only.
 
+## Workflows
+
+`main.Workflow` holds a workflow's unique display `name`, its container `image`
+reference and a foreign key to the `RegisteredSchema` whose Records it produces. The
+schema reference uses `PROTECT`, so a schema with workflows cannot be deleted.
+
+Image references must be pinned by a `sha256` digest, with an optional tag for
+readability (checked by `main.validate.validate_workflow_image` in both the model
+field validator and `Workflow.save()`); FaraX only checks the reference format and does
+not pull the image.
+Once registered, `image` and `schema` are immutable: `Workflow.save()` refuses changes
+to either field (while still allowing `name` to be corrected), and `WorkflowAdmin`
+displays them read-only on the change page. Bulk operations and direct SQL are not
+checked.
+
+Members of the "Admin" group are granted view, add, change and delete permissions for
+Workflows by a data migration
+
+## Submissions
+
+`main.Submission` holds a foreign key to the `RegisteredSchema`, with
+`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined), and a `status`, one of
+`Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. A new Submission is `Pending`;
+nothing processes Submissions yet. Each uploaded file is a `main.RawFile`, which belongs
+to the Submission, keeps its original name in `name` and is saved unchanged in the File
+Store. A database constraint makes names unique within a Submission.
+
+Submissions are created in Django Admin by choosing a schema, selecting a workflow, and uploading one or more
+files (`SubmissionAddForm`); repeated file names are
+refused before anything is saved. `SubmissionAdmin` refuses change and delete
+permission, so the page of an existing Submission is read-only. A data migration gives
+the "Admin" group only the add and view permissions for Submissions.
+
 ## Checking candidate Records
 
 `main.validate.check_candidate_records` takes a schema definition and the name and
@@ -82,14 +115,6 @@ checks the schema exactly as Record uploads do, saves nothing and doesn't read t
 Store. The accepted file formats are described in the
 [Workflow and Submission design](workflows.md#submissions).
 
-## Workflows and Submissions (proposed)
-
-Submitted data will be processed by Workflows, container images run by a background
-[huey] worker, and validated by FaraX before Records are stored (see
-[ADR 0005](../adr/0005-workflows-as-container-images.md),
-[ADR 0006](../adr/0006-huey-for-background-workflows.md) and the
-[Workflow and Submission design](workflows.md)).
-
 ## File Store
 
 Raw Files are kept unchanged in the File Store, not in the database (see
@@ -98,5 +123,4 @@ Raw Files are kept unchanged in the File Store, not in the database (see
 directory set by `DJANGO_MEDIA_ROOT` (a named volume under Docker Compose).
 
 [Django]: https://www.djangoproject.com/
-[huey]: https://huey.readthedocs.io/
 [WhiteNoise]: https://whitenoise.readthedocs.io/
