@@ -29,7 +29,8 @@ CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18`
   type safety doesn't add much value. If disabling, this should be flagged to the user.
 - **Docstrings**: ruff enforces pydocstyle with the **Google** convention on all
   modules, classes and functions, including `__init__.py` and new modules (only `tests/`
-  is exempt from D100/D104).
+  is exempt from D100/D104). Private functions get full docstrings too, with `Args`,
+  `Returns` and `Raises` sections, not just a summary line.
 - **Doctests run**: pytest uses `--doctest-modules`, so examples in docstrings are
   executed (`docs/` and `farax/settings/production.py` are ignored).
 - **Docs**: API reference pages are generated from docstrings by `docs/gen_ref_nav.py`
