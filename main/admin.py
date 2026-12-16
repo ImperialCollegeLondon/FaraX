@@ -15,12 +15,14 @@ from django.contrib import admin
 from django.contrib.admin.options import Action, ActionLocation
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.models import Group
+from django.db import transaction
 from django.db.models import QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest
 
 from .forms import RecordAddForm, RegisteredSchemaAddForm, SubmissionAddForm
 from .models import RawFile, Record, RegisteredSchema, Submission, User, Workflow
+from .tasks import process_submission
 
 
 @admin.register(RegisteredSchema)
@@ -138,11 +140,11 @@ class SafeUserAdmin(DjangoUserAdmin[User]):
 
 @admin.register(Record)
 class RecordAdmin(admin.ModelAdmin[Record]):
-    """Admin for records: show the schema and the data."""
+    """Admin for records: show the schema, optional submission, and the data."""
 
-    list_display = ("id", "schema", "truncated_pretty_data")
+    list_display = ("id", "schema", "submission", "truncated_pretty_data")
     search_fields = ("schema__name",)
-    readonly_fields = ("pretty_data",)
+    readonly_fields = ("submission", "pretty_data")
 
     PRETTY_DATA_MAX_LENGTH = 150
     """Truncate the pretty-printed JSON after specified number of characters."""
@@ -163,8 +165,12 @@ class RecordAdmin(admin.ModelAdmin[Record]):
     def get_fields(
         self, request: HttpRequest, obj: Record | None = None
     ) -> tuple[str, ...]:
-        """Show the file field when adding and the data when viewing."""
-        return ("schema", "file") if obj is None else ("schema", "pretty_data")
+        """Show the file field when adding and the submission and data when viewing."""
+        return (
+            ("schema", "file")
+            if obj is None
+            else ("schema", "submission", "pretty_data")
+        )
 
     def get_form(
         self,
@@ -230,12 +236,21 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
         form: SubmissionAddForm,
         change: bool,
     ) -> None:
-        """Save the submission and its uploaded files as Raw Files."""
-        super().save_model(request, obj, form, change)
-        for uploaded in form.cleaned_data["uploads"]:
-            RawFile.objects.create(
-                submission=obj, file=uploaded, name=uploaded.name or ""
-            )
+        """Save the submission and its Raw Files, then queue processing on commit."""
+        # use a transaction block to support rolling back all of the database objects
+        # associated with a submission.
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            for uploaded in form.cleaned_data["uploads"]:
+                RawFile.objects.create(
+                    submission=obj, file=uploaded, name=uploaded.name or ""
+                )
+            submission_id = obj.pk
+            # use transaction.on_commit to make sure that a background task is only
+            # triggered if the transaction commits successfully. This makes sure that
+            # any outer transactions that this one is nested within are completed as
+            # well.
+            transaction.on_commit(lambda: process_submission(submission_id))
 
     def has_change_permission(
         self, request: HttpRequest, obj: Submission | None = None

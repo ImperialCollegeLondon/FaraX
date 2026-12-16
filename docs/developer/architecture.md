@@ -57,9 +57,10 @@ without references by `main.validate`, both in `RegisteredSchemaAddForm` and in
 
 ## Records
 
-`main.Record` holds a foreign key to the `RegisteredSchema` it conforms to and the
-record's `data` (a `JSONField`). The schema reference uses `PROTECT`, so a schema with
-records cannot be deleted. `Record.save()` validates the data against the schema's
+`main.Record` holds a foreign key to the `RegisteredSchema` it conforms to, an optional
+foreign key to the `Submission` that produced it (`submission`), and the record's `data`
+(a `JSONField`). Both foreign keys use `PROTECT`, so neither a schema nor a Submission
+with records can be deleted. `Record.save()` validates the data against the schema's
 definition with `main.validate.validate_record`, which uses `jsonschema`'s Draft 2020-12
 validator (whatever `$schema` the definition declares) and raises a Django
 `ValidationError` with one message, of code `invalid_record`, per problem. Each message
@@ -70,7 +71,8 @@ Records are added in Django Admin by choosing a schema and uploading a JSON file
 is subject to the same size and JSON parsing checks as schema uploads (see
 [Upload limits](index.md#upload-limits)). Both are parsed by `main.validate.parse_json`.
 Only the parsed JSON is stored; the file is not kept and does not use the File Store.
-The change page shows the data read-only.
+Records added directly in Django Admin have no Submission. The change page shows the
+Submission (if any) and the data read-only.
 
 ## Workflows
 
@@ -93,17 +95,32 @@ Workflows by a data migration
 ## Submissions
 
 `main.Submission` holds a foreign key to the `RegisteredSchema`, with
-`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined), and a `status`, one of
-`Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. A new Submission is `Pending`;
-nothing processes Submissions yet. Each uploaded file is a `main.RawFile`, which belongs
-to the Submission, keeps its original name in `name` and is saved unchanged in the File
-Store. A database constraint makes names unique within a Submission.
+`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen
+from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined),
+and a `status`, one of `Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. Each
+uploaded file is a `main.RawFile`, which belongs to the Submission, keeps its original
+name in `name` and is saved unchanged in the File Store. A database constraint makes
+names unique within a Submission.
 
-Submissions are created in Django Admin by choosing a schema, selecting a workflow, and uploading one or more
-files (`SubmissionAddForm`); repeated file names are
-refused before anything is saved. `SubmissionAdmin` refuses change and delete
-permission, so the page of an existing Submission is read-only. A data migration gives
-the "Admin" group only the add and view permissions for Submissions.
+Submissions are created in Django Admin by choosing a schema, selecting a workflow, and
+uploading one or more files (`SubmissionAddForm`); repeated file names are refused
+before anything is saved. `SubmissionAdmin.save_model` saves the Submission and its
+Raw Files atomically and enqueues `main.tasks.process_submission` via
+`transaction.on_commit`, so the worker never sees a half-saved Submission.
+`SubmissionAdmin` refuses change and delete permission, so the page of an existing
+Submission is read-only. A data migration gives the "Admin" group only the add and view
+permissions for Submissions.
+
+`main.tasks.process_submission` is a huey task that marks the Submission `Running`,
+reads its Raw Files through Django's storage API, checks them with
+`main.validate.check_candidate_records`, and finishes with one of three outcomes:
+
+- `Accepted`: all candidate Records are stored in a single `transaction.atomic()` block,
+  each linked to the Submission, together with the status update.
+- `Rejected`: `check_candidate_records` raised `ValidationError`; nothing is stored.
+- `Failed`: an unexpected error occurred (for example a Raw File missing from the File
+  Store, or a database error mid-save); any partial writes are rolled back and nothing
+  is stored.
 
 ## Checking candidate Records
 
