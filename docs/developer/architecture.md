@@ -97,12 +97,12 @@ Workflows by a data migration.
 
 ## Submissions
 
-`main.Submission` holds a foreign key to the `RegisteredSchema`, with
-`PROTECT`, so a schema with Submissions cannot be deleted, an optional foreign key to a
-`Workflow` (`workflow`), and a `status`, one of `Pending`, `Running`, `Accepted`,
-`Rejected` or `Failed`. The `workflow` also uses `PROTECT`, so a Workflow used by a
-Submission cannot be deleted. `Submission.clean()` refuses a Workflow registered for a
-different schema than the Submission's, with the error code
+`main.Submission` holds a foreign key to the `RegisteredSchema`, with `PROTECT`, so a
+schema cannot be deleted while any Submission references it. It also has an optional
+foreign key to `Workflow` (`workflow`) and a `status` of `Pending`, `Running`,
+`Accepted`, `Rejected` or `Failed`. The `workflow` also uses `PROTECT`, so a Workflow
+used by a Submission cannot be deleted. `Submission.clean()` refuses a Workflow
+registered for a different schema than the Submission's, with the error code
 `workflow_schema_mismatch`. Django calls it when validating the form, so the error shows
 on the Workflow field. `Submission.save()` runs the same check, so it also applies
 outside forms. Bulk operations and direct SQL are not checked. Each uploaded file is a
