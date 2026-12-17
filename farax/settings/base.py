@@ -235,3 +235,24 @@ MAILERS: dict[str, dict[str, object]] = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# Logging
+# https://docs.djangoproject.com/en/6.1/topics/logging/
+
+# Send the app's own log messages, such as the progress of Submissions in
+# `main.tasks`, to the console. In Docker Compose that makes them appear in the logs
+# of the worker (`docker compose logs worker`).
+LOGGING: dict[str, object] = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "[%(asctime)s] %(levelname)s:%(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "loggers": {
+        "main": {"handlers": ["console"], "level": "INFO"},
+    },
+}
