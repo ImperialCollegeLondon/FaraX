@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 
 from main.validate import (
     check_candidate_records,
+    parse_image,
     validate_record,
     validate_workflow_image,
 )
@@ -154,3 +155,27 @@ def test_validate_workflow_image_rejects_invalid_references(image):
 
     assert excinfo.value.code == "invalid_image"
     assert "sha256" in excinfo.value.messages[0]
+
+
+@pytest.mark.parametrize(
+    ("image", "repository"),
+    [
+        ("ghcr.io/some-org/some-workflow", "ghcr.io/some-org/some-workflow"),
+        ("ghcr.io/some-org/some-workflow:v1", "ghcr.io/some-org/some-workflow"),
+        ("localhost:5000/wf", "localhost:5000/wf"),
+        ("localhost:5000/org/wf:v1", "localhost:5000/org/wf"),
+        ("alpine:3.20", "alpine"),
+    ],
+    ids=["no-tag", "tag", "registry-port", "registry-port-and-tag", "no-registry"],
+)
+def test_parse_image(image, repository):
+    """The tag is dropped, but the colon of a registry port is kept."""
+    digest = f"sha256:{VALID_DIGEST}"
+
+    assert parse_image(f"{image}@{digest}") == (repository, digest)
+
+
+def test_parse_image_rejects_invalid_reference():
+    """A reference that isn't pinned by digest raises a ValueError."""
+    with pytest.raises(ValueError, match="not an image reference pinned by digest"):
+        parse_image("ghcr.io/some-org/some-workflow:latest")

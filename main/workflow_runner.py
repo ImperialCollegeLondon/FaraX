@@ -24,6 +24,8 @@ import docker.errors
 from django.core.files.base import File
 from docker.models.containers import Container
 
+from .validate import parse_image
+
 RECORDS_PATH = "/output/records.jsonl"
 ERRORS_PATH = "/output/errors.txt"
 
@@ -74,10 +76,11 @@ def run_workflow(
         OutputNotEmptyError: If the image already has `/output/records.jsonl` or
             `/output/errors.txt`, which the container is not started to avoid
             mistaking them for the Workflow's output.
-        ValueError: If the size of an input file can't be found.
+        ValueError: If the image isn't a valid reference pinned by digest, or the
+            size of an input file can't be found.
     """
+    repository, digest = parse_image(image)
     client = docker.from_env()
-    repository, digest = _split_image(image)
     try:
         client.images.pull(repository, tag=digest)
     except docker.errors.APIError as error:
@@ -126,35 +129,6 @@ def _check_output_is_empty(container: Container) -> None:
         raise OutputNotEmptyError(
             f"The Workflow's image already has {' and '.join(existing)} in /output."
         )
-
-
-def _split_image(image: str) -> tuple[str, str]:
-    """Split an image reference into its repository and digest, dropping any tag.
-
-    Only a tag in the last part of the path is dropped. A colon earlier in the
-    reference belongs to the registry's port.
-
-    Args:
-        image: The image reference, ending in `@sha256:<digest>`.
-
-    Returns:
-        The repository, without any tag, and the digest, such as
-        `sha256:<64 hex characters>`.
-
-    Example:
-        >>> _split_image("ghcr.io/org/wf@sha256:abc")
-        ('ghcr.io/org/wf', 'sha256:abc')
-        >>> _split_image("ghcr.io/org/wf:v1@sha256:abc")
-        ('ghcr.io/org/wf', 'sha256:abc')
-        >>> _split_image("localhost:5000/wf@sha256:abc")
-        ('localhost:5000/wf', 'sha256:abc')
-        >>> _split_image("localhost:5000/org/wf:v1@sha256:abc")
-        ('localhost:5000/org/wf', 'sha256:abc')
-    """
-    reference, _, digest = image.partition("@")
-    path, slash, name = reference.rpartition("/")
-    name = name.split(":")[0]
-    return f"{path}{slash}{name}", digest
 
 
 def _build_input_archive(inputs: Iterable[tuple[str, File[bytes]]]) -> IO[bytes]:

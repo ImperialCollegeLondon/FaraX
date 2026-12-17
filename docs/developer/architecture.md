@@ -84,8 +84,9 @@ Workflow used by a Submission cannot be deleted either (see
 
 Image references must be pinned by a `sha256` digest, with an optional tag for
 readability (checked by `main.validate.validate_workflow_image` in both the model
-field validator and `Workflow.save()`); FaraX only checks the reference format and does
-not pull the image.
+field validator and `Workflow.save()`, using the same pattern as
+`main.validate.parse_image`); FaraX only checks the reference format and does not pull
+the image.
 Once registered, `image` and `schema` are immutable: `Workflow.save()` refuses changes
 to either field (while still allowing `name` to be corrected), and `WorkflowAdmin`
 displays them read-only on the change page. Bulk operations and direct SQL are not
@@ -150,8 +151,9 @@ other than a local Docker daemon, change only this module.
 
 A run goes through these steps:
 
-1. Pull the image by its digest. A tag in the reference is dropped, as the digest is
-   what identifies the image.
+1. Pull the image by its digest, using `main.validate.parse_image` to split the
+   reference into repository and digest. A tag in the reference is dropped, as the
+   digest is what identifies the image.
 2. Create a container with `network_mode="none"`, so the Workflow has no network access.
 3. Copy the input files into the container in a single tar archive, with the files in
    `/input` and an empty, writable `/output`. The archive is built in a temporary file,

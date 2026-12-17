@@ -203,6 +203,15 @@ def test_image_reference_is_split(client, image, repository):
     )
 
 
+def test_invalid_image_is_refused_before_using_docker(client):
+    """An image not pinned by digest raises a ValueError and nothing is pulled."""
+    with pytest.raises(ValueError, match="not an image reference pinned by digest"):
+        run_workflow("ghcr.io/some-org/some-workflow:latest", inputs({"a.csv": b"1"}))
+
+    client.images.pull.assert_not_called()
+    client.containers.create.assert_not_called()
+
+
 def test_pull_failure(client, container):
     """An image that can't be pulled is reported and no container is created."""
     client.images.pull.side_effect = docker.errors.ImageNotFound("no such image")
