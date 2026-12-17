@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import docker.errors
 import pytest
-from django.core.files.base import ContentFile
+from django.core.files.base import ContentFile, File
 from django.core.files.uploadedfile import SimpleUploadedFile
 from docker.models.containers import Container
 
@@ -242,6 +242,17 @@ def test_error_while_waiting_still_removes_container(client, container):
     with pytest.raises(RuntimeError, match="connection lost"):
         run_workflow(IMAGE, inputs({"a.csv": b"1"}))
 
+    container.remove.assert_called_once_with(force=True, v=True)
+
+
+def test_file_without_size_is_refused(client, container, mocker):
+    """A file whose size can't be found is refused, and the container removed."""
+    file = mocker.Mock(spec=File, size=None)
+
+    with pytest.raises(ValueError, match="size of the file a\\.csv"):
+        run_workflow(IMAGE, [("a.csv", file)])
+
+    container.start.assert_not_called()
     container.remove.assert_called_once_with(force=True, v=True)
 
 

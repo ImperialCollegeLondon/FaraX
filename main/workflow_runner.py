@@ -74,6 +74,7 @@ def run_workflow(
         OutputNotEmptyError: If the image already has `/output/records.jsonl` or
             `/output/errors.txt`, which the container is not started to avoid
             mistaking them for the Workflow's output.
+        ValueError: If the size of an input file can't be found.
     """
     client = docker.from_env()
     repository, digest = _split_image(image)
@@ -168,6 +169,9 @@ def _build_input_archive(inputs: Iterable[tuple[str, File[bytes]]]) -> IO[bytes]
 
     Returns:
         The archive, ready to be read from the start. It is deleted when closed.
+
+    Raises:
+        ValueError: If the size of a file can't be found.
     """
     archive_file = tempfile.TemporaryFile()
     with tarfile.open(fileobj=archive_file, mode="w") as archive:
@@ -175,7 +179,8 @@ def _build_input_archive(inputs: Iterable[tuple[str, File[bytes]]]) -> IO[bytes]
         for name, file in inputs:
             info = tarfile.TarInfo(f"input/{name}")
             info.mode = 0o444
-            assert file.size is not None, f"The file {name} has no size."
+            if file.size is None:
+                raise ValueError(f"The size of the file {name} can't be found.")
             info.size = file.size
             with file.open("rb") as content:
                 archive.addfile(info, content)

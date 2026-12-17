@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from huey.contrib.djhuey import task
 
 from main.models import RawFile, Record, Submission, Workflow
-from main.tasks import process_submission
+from main.tasks import _run_workflow, process_submission
 from main.workflow_runner import ImagePullError, OutputNotEmptyError, WorkflowResult
 
 
@@ -328,6 +328,14 @@ def test_workflow_that_cannot_run_fails(simple_schema, workflow, mocker, caplog,
     [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert warning.exc_info is None
     assert warning.getMessage() == f"Submission {submission.pk}: failed. {error}"
+
+
+def test_run_workflow_without_workflow_is_refused(simple_schema):
+    """Running the Workflow of a Submission that has none raises an error."""
+    submission = Submission.objects.create(schema=simple_schema)
+
+    with pytest.raises(ValueError, match="has no Workflow"):
+        _run_workflow(submission)
 
 
 def test_workflow_unexpected_error_fails(simple_schema, workflow, mocker, caplog):

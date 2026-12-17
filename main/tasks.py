@@ -87,9 +87,11 @@ def _run_workflow(submission: Submission) -> list[tuple[str, bytes]]:
         WorkflowFailedError: If the image couldn't be pulled, or already has output
             files, or the Workflow exited with a non-zero code without writing
             `errors.txt`, or exited successfully without writing `records.jsonl`.
+        ValueError: If the Submission has no Workflow.
     """
     workflow = submission.workflow
-    assert workflow is not None, "The Submission has no Workflow."
+    if workflow is None:
+        raise ValueError(f"Submission {submission.pk} has no Workflow.")
     logger.info(
         "Submission %s: running Workflow %s (%s).",
         submission.pk,
