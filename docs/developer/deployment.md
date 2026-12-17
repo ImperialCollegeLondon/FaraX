@@ -13,7 +13,7 @@ The `deployment/` directory contains everything needed to run FaraX on a VM with
 
 | File                 | Purpose                                                           |
 | -------------------- | ----------------------------------------------------------------- |
-| `docker-compose.yml` | Defines the three services below.                                 |
+| `docker-compose.yml` | Defines the four services below.                                  |
 | `Caddyfile`          | Tells the proxy which domain to serve and where to send requests. |
 | `.env.example`       | Template for the `.env` file with the deployment's settings.      |
 
@@ -23,17 +23,21 @@ local development (see
 
 ## What runs
 
-| Service    | Image                                        | Role                                                                                                                                                       |
-| ---------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web`      | `ghcr.io/imperialcollegelondon/farax:latest` | FaraX, served by [Gunicorn] with two workers. On every start it applies database migrations and collects static files.                                     |
-| `proxy`    | `caddy:2.11-alpine`                          | [Caddy] reverse proxy. It listens on ports 80 and 443, gets and renews an HTTPS certificate for your domain automatically, and forwards requests to `web`. |
-| `worker`   | `ghcr.io/imperialcollegelondon/farax:latest` | The background worker. It runs queued tasks, such as processing Submissions, using the same image, settings and `media` volume as `web`.                   |
-| `postgres` | `postgres:18`                                | The database.                                                                                                                                              |
+| Service    | Image                                        | Role                                                                                                                                                                                                                                    |
+| ---------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web`      | `ghcr.io/imperialcollegelondon/farax:latest` | FaraX, served by [Gunicorn] with two workers. On every start it applies database migrations and collects static files.                                                                                                                  |
+| `proxy`    | `caddy:2.11-alpine`                          | [Caddy] reverse proxy. It listens on ports 80 and 443, gets and renews an HTTPS certificate for your domain automatically, and forwards requests to `web`.                                                                              |
+| `worker`   | `ghcr.io/imperialcollegelondon/farax:latest` | The background worker. It runs queued tasks, such as processing Submissions, using the same image, settings and `media` volume as `web`. It starts Workflow containers through the VM's Docker daemon, using the mounted Docker socket. |
+| `postgres` | `postgres:18`                                | The database.                                                                                                                                                                                                                           |
 
 Unlike the development setup, the `web` service uses the published FaraX image rather than
 building from the source tree, so the VM doesn't need the source code or uv. It uses the
 [production settings](index.md#production-settings), which expect the HTTPS proxy that
 Caddy provides.
+
+Workflow images are downloaded onto the VM the first time a Workflow runs and Docker
+keeps them, so they use disk space. Free it with `docker image prune -a`, which removes
+all images that no container is using, so Docker downloads them again when needed.
 
 Data is kept on three named Docker volumes: `postgres` (the database), `media` (the File
 Store, see [ADR 0003](../adr/0003-raw-files-in-file-store.md)) and `static` (collected
@@ -69,20 +73,21 @@ cd FaraX/deployment
 cp .env.example .env
 ```
 
-Edit `.env`. Docker Compose passes this file to all three services, so it is the one
+Edit `.env`. Docker Compose passes this file to all four services, so it is the one
 place to configure the deployment. Keep it private and never commit it. The following
 values need to be set:
 
-| Variable                                            | Value                                                                                                                                                                   |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOMAIN`                                            | The domain name from DNS, with no `https://`. Used by Caddy.                                                                                                            |
-| `DJANGO_SETTINGS_MODULE`                            | `farax.settings.production`                                                                                                                                             |
-| `DJANGO_SECRET_KEY`                                 | A long random string, see below.                                                                                                                                        |
-| `DJANGO_ALLOWED_HOSTS`                              | The same domain name as `DOMAIN`.                                                                                                                                       |
-| `DJANGO_MEDIA_ROOT`                                 | `/data/media`, where the `media` volume is mounted, so the File Store is kept on the volume.                                                                            |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The database name and credentials. The `postgres` service creates the database with them the first time it starts, and FaraX connects with them. Use a strong password. |
-| `POSTGRES_HOST`                                     | `postgres`, the name of the database service in Compose.                                                                                                                |
-| `POSTGRES_PORT`                                     | `5432`                                                                                                                                                                  |
+| Variable                                            | Value                                                                                                                                                                                   |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOMAIN`                                            | The domain name from DNS, with no `https://`. Used by Caddy.                                                                                                                            |
+| `DJANGO_SETTINGS_MODULE`                            | `farax.settings.production`                                                                                                                                                             |
+| `DJANGO_SECRET_KEY`                                 | A long random string, see below.                                                                                                                                                        |
+| `DJANGO_ALLOWED_HOSTS`                              | The same domain name as `DOMAIN`.                                                                                                                                                       |
+| `DJANGO_MEDIA_ROOT`                                 | `/data/media`, where the `media` volume is mounted, so the File Store is kept on the volume.                                                                                            |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The database name and credentials. The `postgres` service creates the database with them the first time it starts, and FaraX connects with them. Use a strong password.                 |
+| `POSTGRES_HOST`                                     | `postgres`, the name of the database service in Compose.                                                                                                                                |
+| `POSTGRES_PORT`                                     | `5432`                                                                                                                                                                                  |
+| `DOCKER_GID`                                        | The ID of the group that owns the Docker socket, found with `stat -c %g /var/run/docker.sock`. Needed so the worker can start Workflow containers; Compose refuses to start without it. |
 
 Generate a secret key with:
 
@@ -108,7 +113,7 @@ From `deployment/`:
 ```bash
 docker compose pull          # download the images
 docker compose up -d         # start everything in the background
-docker compose ps            # check that all three services are running
+docker compose ps            # check that all four services are running
 docker compose logs -f web   # follow the logs; press Ctrl+C to stop following
 ```
 
@@ -181,6 +186,13 @@ snapshots are a coarser alternative.
   when a required variable is missing from `.env` (see
   [Production settings](index.md#production-settings)), and the database login fails
   if the credentials no longer match the `postgres` volume (see the note above).
+- **Every Submission with a Workflow is Failed, and `docker compose logs worker` shows
+  a permission error on `/var/run/docker.sock`.** The worker isn't in the group that owns
+  the Docker socket. Check that `DOCKER_GID` in `.env` matches
+  `stat -c %g /var/run/docker.sock`, then run `docker compose up -d worker`.
+- **What did a Workflow do?** The worker logs each Submission's progress and everything
+  its Workflow printed, with lines starting `Submission <id>:`. Read them with, for
+  example, `docker compose logs worker | grep "Submission 12:"`.
 - **After editing `.env`, nothing changes.** `docker compose restart` doesn't re-read
   it. Use `docker compose up -d`, which recreates the services whose settings changed.
 
@@ -198,6 +210,10 @@ This deployment is deliberately simple, and has limits that production must not 
   certificate authority's rate limits.
 - The File Store is a local volume. Production needs storage that survives the loss of
   the VM and can be shared between instances.
+- The worker has access to the VM's Docker daemon, which effectively gives it, and
+  anyone who takes control of it, full control of the VM. Production must run Workflows
+  somewhere isolated, such as Azure Container Apps Jobs. That only requires changing
+  `main/workflow_runner.py` (see [Running Workflows](architecture.md#running-workflows)).
 - Backups are manual.
 - HSTS is set to one hour, so a mistake can be undone. Raise it once the deployment
   is final (see `farax/settings/production.py`).

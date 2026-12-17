@@ -113,11 +113,15 @@ MAILERS = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "[%(asctime)s] %(levelname)s:%(name)s: %(message)s"},
+    },
     "filters": {
         "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
     },
     "handlers": {
         "console": {"class": "logging.StreamHandler"},
+        "main_console": {"class": "logging.StreamHandler", "formatter": "simple"},
         "mail_admins": {
             "level": "ERROR",
             "filters": ["require_debug_false"],
@@ -126,5 +130,8 @@ LOGGING = {
     },
     "loggers": {
         "django": {"handlers": ["console", "mail_admins"], "level": "INFO"},
+        # The app's own messages, such as the progress of Submissions, appear in the
+        # log of the worker.
+        "main": {"handlers": ["main_console"], "level": "INFO"},
     },
 }

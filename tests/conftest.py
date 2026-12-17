@@ -3,7 +3,7 @@
 import pytest
 from django.contrib.auth.models import Group
 
-from main.models import RegisteredSchema
+from main.models import RegisteredSchema, Workflow
 
 
 @pytest.fixture(autouse=True)
@@ -14,6 +14,21 @@ def run_huey():
     HUEY.immediate = True
     yield HUEY
     HUEY.immediate = False
+
+
+@pytest.fixture(autouse=True)
+def no_real_docker(monkeypatch):
+    """Stop any test reaching a real Docker daemon.
+
+    Tests of the runner replace this with a mock of `docker.from_env`, which works
+    because it is patched after this autouse fixture has run.
+    """
+    from main import workflow_runner
+
+    def refuse():
+        raise RuntimeError("Tests must not use a real Docker daemon; mock it instead")
+
+    monkeypatch.setattr(workflow_runner.docker, "from_env", refuse)
 
 
 @pytest.fixture
@@ -65,3 +80,13 @@ def simple_jsonschema():
 def simple_schema(simple_jsonschema, db):
     """A simple RegisteredSchema for testing."""
     return RegisteredSchema.objects.create(name="Simple", definition=simple_jsonschema)
+
+
+@pytest.fixture
+def workflow(simple_schema):
+    """A Workflow registered for `simple_schema`."""
+    return Workflow.objects.create(
+        name="Parser v1",
+        image=f"ghcr.io/some-org/some-workflow@sha256:{'a' * 64}",
+        schema=simple_schema,
+    )

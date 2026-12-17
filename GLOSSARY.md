@@ -29,7 +29,9 @@ stored, and the upload is not a Raw File.
 
 **Submission**:
 A request to add data to FaraX, made up of a chosen Registered Schema, optionally a
-Workflow, and one or more Raw Files submitted together by an Admin. The Raw Files are
+Workflow, and one or more Raw Files submitted together by an Admin. The Workflow, if
+any, must be registered for the chosen Registered Schema, and a Workflow used by a
+Submission cannot be deleted. The Raw Files are
 saved unchanged in the File Store, and no two files in a Submission may have the same
 name. A Submission starts as Pending and is processed in the background, moving to
 Running and finishing as Accepted, Rejected or Failed. It is accepted or rejected as a
@@ -52,7 +54,8 @@ Schema.
 
 **Workflow**:
 A self-contained program, packaged with its own dependencies and registered for one
-Registered Schema, that turns submitted input into candidate Records for that schema.
+Registered Schema, that reads a Submission's files and writes candidate Records for that
+schema. To report bad data it writes error messages and exits with an error.
 Input that already has the shape of a Record can be submitted without a Workflow.
 _Avoid_: Pipeline, processing step, processor, script
 

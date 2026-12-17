@@ -22,9 +22,38 @@ _REGISTRY = (
 _REPO_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*"
 _TAG = r"[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}"
 _DIGEST_IMAGE_RE = re.compile(
-    rf"\A(?:{_REGISTRY}/)?{_REPO_COMPONENT}(?:/{_REPO_COMPONENT})*"
-    rf"(?::{_TAG})?@sha256:[0-9a-f]{{64}}\Z"
+    rf"\A(?P<repository>(?:{_REGISTRY}/)?{_REPO_COMPONENT}(?:/{_REPO_COMPONENT})*)"
+    rf"(?::{_TAG})?@(?P<digest>sha256:[0-9a-f]{{64}})\Z"
 )
+
+
+def parse_image(image: str) -> tuple[str, str]:
+    """Split a digest-pinned image reference into its repository and digest.
+
+    Any tag is dropped, as the digest alone identifies the image.
+
+    Args:
+        image: The image reference, e.g.
+            `ghcr.io/org/workflow:v1@sha256:<64 lowercase hex digits>`.
+
+    Returns:
+        The repository, including any registry, and the digest, such as
+        `sha256:<64 lowercase hex digits>`.
+
+    Raises:
+        ValueError: If the reference is not a valid digest-pinned image reference.
+
+    Example:
+        >>> digest = "sha256:" + "a" * 64
+        >>> parse_image(f"ghcr.io/org/wf:v1@{digest}") == ("ghcr.io/org/wf", digest)
+        True
+        >>> parse_image(f"localhost:5000/org/wf@{digest}")[0]
+        'localhost:5000/org/wf'
+    """
+    match = _DIGEST_IMAGE_RE.fullmatch(image)
+    if match is None:
+        raise ValueError(f"{image!r} is not an image reference pinned by digest.")
+    return match["repository"], match["digest"]
 
 
 def validate_workflow_image(image: str) -> None:
@@ -42,12 +71,14 @@ def validate_workflow_image(image: str) -> None:
         ValidationError: If the reference is not a valid digest-pinned image
             reference.
     """
-    if not _DIGEST_IMAGE_RE.fullmatch(image):
+    try:
+        parse_image(image)
+    except ValueError:
         raise ValidationError(
             "Image reference must be pinned by a sha256 digest, for example "
             "ghcr.io/org/workflow@sha256:<64 hex characters>.",
             code="invalid_image",
-        )
+        ) from None
 
 
 def validate_record(instance: object, schema: bool | dict[str, object]) -> None:

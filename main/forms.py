@@ -6,7 +6,7 @@ from django import forms
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
-from .models import Record, RegisteredSchema, Submission
+from .models import Record, RegisteredSchema, Submission, Workflow
 from .validate import parse_json, validate_record, validate_registered_schema
 
 
@@ -141,8 +141,34 @@ class MultipleFileField(forms.FileField):
         return [file for file in files if file]
 
 
+class WorkflowChoiceField(forms.ModelChoiceField[Workflow]):
+    """A choice of Workflow, with each option labelled with its schema."""
+
+    def label_from_instance(self, obj: Workflow) -> str:
+        """Return the Workflow name followed by its schema name.
+
+        Args:
+            obj: The Workflow to label.
+
+        Returns:
+            The label, in the form `name (schema name)`.
+        """
+        return f"{obj.name} ({obj.schema.name})"
+
+
 class SubmissionAddForm(forms.ModelForm[Submission]):
-    """Form to create a submission by choosing a schema and uploading files."""
+    """Form to create a submission by choosing a schema and uploading files.
+
+    The Workflow is optional. That it belongs to the chosen schema is checked by
+    `Submission.clean`, so any error is shown on the workflow field.
+    """
+
+    workflow = WorkflowChoiceField(
+        queryset=Workflow.objects.select_related("schema").order_by("name"),
+        required=False,
+        empty_label="No workflow",
+        help_text="The Workflow to process this submission with, if any.",
+    )
 
     uploads = MultipleFileField(
         label="Files", help_text="One or more files, with different names."

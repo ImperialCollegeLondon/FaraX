@@ -22,7 +22,7 @@ uv run python manage.py runserver
 Or, with only [Docker] installed, run FaraX with PostgreSQL:
 
 ```bash
-cp .env.example .env
+cp .env.example .env  # then set DOCKER_GID in .env, see the Developer Guide
 docker compose up
 docker compose exec web python manage.py createsuperuser  # in another terminal
 ```

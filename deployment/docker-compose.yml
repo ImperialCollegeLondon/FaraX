@@ -30,6 +30,13 @@ services:
         python manage.py run_huey
     volumes:
       - media:/data/media
+      # The worker starts Workflow containers through the VM's Docker daemon. This
+      # gives it control of the VM's Docker, which is accepted for the PoC (see
+      # docs/developer/deployment.md). Only the worker gets the socket, not web.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # The worker runs as nobody, so it must join the group that owns the socket.
+    group_add:
+      - ${DOCKER_GID:?Set DOCKER_GID in .env to the group ID that owns /var/run/docker.sock}
     depends_on:
       postgres:
         condition: service_healthy

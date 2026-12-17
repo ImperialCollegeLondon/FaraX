@@ -78,49 +78,119 @@ Submission (if any) and the data read-only.
 
 `main.Workflow` holds a workflow's unique display `name`, its container `image`
 reference and a foreign key to the `RegisteredSchema` whose Records it produces. The
-schema reference uses `PROTECT`, so a schema with workflows cannot be deleted.
+schema reference uses `PROTECT`, so a schema with workflows cannot be deleted. A
+Workflow used by a Submission cannot be deleted either (see
+[Submissions](#submissions)).
 
 Image references must be pinned by a `sha256` digest, with an optional tag for
 readability (checked by `main.validate.validate_workflow_image` in both the model
-field validator and `Workflow.save()`); FaraX only checks the reference format and does
-not pull the image.
+field validator and `Workflow.save()`, using the same pattern as
+`main.validate.parse_image`); FaraX only checks the reference format and does not pull
+the image.
 Once registered, `image` and `schema` are immutable: `Workflow.save()` refuses changes
 to either field (while still allowing `name` to be corrected), and `WorkflowAdmin`
 displays them read-only on the change page. Bulk operations and direct SQL are not
 checked.
 
 Members of the "Admin" group are granted view, add, change and delete permissions for
-Workflows by a data migration
+Workflows by a data migration.
 
 ## Submissions
 
-`main.Submission` holds a foreign key to the `RegisteredSchema`, with
-`PROTECT`, so a schema with Submissions cannot be deleted, an optional `workflow`, chosen
-from `WORKFLOW_CHOICES` in `main/models.py` (placeholder until workflows are defined),
-and a `status`, one of `Pending`, `Running`, `Accepted`, `Rejected` or `Failed`. Each
-uploaded file is a `main.RawFile`, which belongs to the Submission, keeps its original
-name in `name` and is saved unchanged in the File Store. A database constraint makes
-names unique within a Submission.
+`main.Submission` holds a foreign key to the `RegisteredSchema`, with `PROTECT`, so a
+schema cannot be deleted while any Submission references it. It also has an optional
+foreign key to `Workflow` (`workflow`) and a `status` of `Pending`, `Running`,
+`Accepted`, `Rejected` or `Failed`. The `workflow` also uses `PROTECT`, so a Workflow
+used by a Submission cannot be deleted. `Submission.clean()` refuses a Workflow
+registered for a different schema than the Submission's, with the error code
+`workflow_schema_mismatch`. Django calls it when validating the form, so the error shows
+on the Workflow field. `Submission.save()` runs the same check, so it also applies
+outside forms. Bulk operations and direct SQL are not checked. Each uploaded file is a
+`main.RawFile`, which belongs to the Submission, keeps its original name in `name` and
+is saved unchanged in the File Store. A database constraint makes names unique within a
+Submission.
 
-Submissions are created in Django Admin by choosing a schema, selecting a workflow, and
-uploading one or more files (`SubmissionAddForm`); repeated file names are refused
-before anything is saved. `SubmissionAdmin.save_model` saves the Submission and its
-Raw Files atomically and enqueues `main.tasks.process_submission` via
+Submissions are created in Django Admin by choosing a schema, optionally a Workflow, and
+uploading one or more files (`SubmissionAddForm`). The Workflow dropdown labels each
+option "name (schema name)" and isn't filtered when the schema changes: choosing a
+Workflow for another schema is refused when the form is submitted. Repeated file names
+are refused before anything is saved. `SubmissionAdmin.save_model` saves the Submission
+and its Raw Files atomically and enqueues `main.tasks.process_submission` via
 `transaction.on_commit`, so the worker never sees a half-saved Submission.
 `SubmissionAdmin` refuses change and delete permission, so the page of an existing
 Submission is read-only. A data migration gives the "Admin" group only the add and view
 permissions for Submissions.
 
 `main.tasks.process_submission` is a huey task that marks the Submission `Running`,
-reads its Raw Files through Django's storage API, checks them with
-`main.validate.check_candidate_records`, and finishes with one of three outcomes:
+gets its candidate Records, checks them with `main.validate.check_candidate_records`,
+and finishes with one of three outcomes. Without a Workflow, the candidate Records are
+in the Raw Files, which it reads through Django's storage API one at a time. With a
+Workflow, it runs the Workflow on the Raw Files (see
+[Running Workflows](#running-workflows)) and checks the `records.jsonl` it wrote in the
+same way. Both paths store Records in the same way.
 
 - `Accepted`: all candidate Records are stored in a single `transaction.atomic()` block,
   each linked to the Submission, together with the status update.
-- `Rejected`: `check_candidate_records` raised `ValidationError`; nothing is stored.
-- `Failed`: an unexpected error occurred (for example a Raw File missing from the File
-  Store, or a database error mid-save); any partial writes are rolled back and nothing
-  is stored.
+- `Rejected`: the data is at fault. `check_candidate_records` raised `ValidationError`,
+  or the Workflow exited with an error after writing `errors.txt`; nothing is stored.
+- `Failed`: something other than the data is at fault. The Workflow's image couldn't be
+  pulled, or the Workflow crashed or didn't write its output, or something unexpected
+  happened (for example a Raw File missing from the File Store, Docker being
+  unavailable, or a database error mid-save). Any partial writes are rolled back and
+  nothing is stored.
+
+## Running Workflows
+
+`main/workflow_runner.py` is the only code that talks to Docker. `run_workflow(image,
+inputs)` takes the Workflow's image and the name and file of each input, and returns a
+`WorkflowResult` with the exit code, everything the container printed, and the contents
+of `records.jsonl` and `errors.txt` (each `None` if the Workflow didn't write it). It
+raises `ImagePullError` if the image can't be downloaded and `OutputNotEmptyError` if
+it already has output files. To run Workflows somewhere
+other than a local Docker daemon, change only this module.
+
+A run goes through these steps:
+
+1. Pull the image by its digest, using `main.validate.parse_image` to split the
+   reference into repository and digest. A tag in the reference is dropped, as the
+   digest is what identifies the image.
+2. Create a container with `network_mode="none"`, so the Workflow has no network access.
+3. Copy the input files into the container in a single tar archive, with the files in
+   `/input` and an empty, writable `/output`. The archive is built in a temporary file,
+   so large inputs aren't held in memory.
+4. Check that the image doesn't already have `records.jsonl` or `errors.txt` in
+   `/output`, as copying an empty folder doesn't remove them. If it has, raise
+   `OutputNotEmptyError` without starting the container, and the Submission is Failed.
+5. Start the container and wait for it to finish.
+6. Collect what the container printed, then copy `records.jsonl` and `errors.txt` out
+   of `/output`. They are read in memory, as their contents are kept anyway.
+7. Always remove the container, and any anonymous volumes the image declared, even if
+   something went wrong.
+
+Files are copied through the Docker API rather than shared as folders, so the worker
+and Docker don't need to share a file system. Sharing folders wouldn't be simpler
+here: the worker is itself a container using the host's Docker, and Docker looks for
+the source of a bind mount on the host, so the worker can't simply mount a folder it
+created. Mounting the File Store instead would show a Workflow every Submission's
+files, under their stored rather than original names. Raw Files have no size limit,
+so the input archive is built in a temporary file rather than in memory.
+
+`process_submission` runs the Workflow outside any database transaction, as a run can be
+long, and only opens one to store the Records. It decides the outcome from the result,
+as set out in the [Workflow contract](workflows.md#workflow-contract).
+
+The task logs the progress of each Submission, and every line starts with
+`Submission <id>:`, so one Submission's lines can be found with `grep`. The lines
+include when the Workflow starts, each line it printed (after `[output]`), each line of
+its `errors.txt` (after `[errors.txt]`), its exit code and the outcome. The `main`
+logger, set up in `LOGGING` in both the base and production settings, writes them to the
+console, so they appear in the worker's log (`docker compose logs worker`).
+
+Tests never use a real Docker daemon. Tests of Submission outcomes replace
+`main.tasks.run_workflow` with a mock that returns a `WorkflowResult` or raises an
+error. Tests of the runner replace `docker.from_env` in `main.workflow_runner` with a
+mock client, and check what the runner does with it. An autouse fixture makes any other
+attempt to use Docker fail.
 
 ## Checking candidate Records
 
