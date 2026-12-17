@@ -7,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
 from django.urls import reverse
 
-from main.models import RawFile, Submission
+from main.models import RawFile, Record, Submission
 
 
 @pytest.fixture(autouse=True)
@@ -124,3 +124,28 @@ def test_other_staff_cannot_see_submissions(staff_client):
     url = reverse("admin:main_submission_changelist")
 
     assert staff_client.get(url).status_code == HTTPStatus.FORBIDDEN
+
+
+def test_create_submission_queues_processing_on_commit(
+    superuser_client, simple_schema, django_capture_on_commit_callbacks
+):
+    """A new submission is queued only on commit and then processed to Accepted."""
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        response = add(
+            superuser_client,
+            simple_schema,
+            files("sample.json", content=b'{"name": "Alpha", "density": 1.2}'),
+        )
+        assert response.status_code == HTTPStatus.FOUND
+        submission = Submission.objects.get()
+        # Still Pending before commit: task is deferred until on_commit fires.
+        assert submission.status == Submission.Status.PENDING
+        assert not Record.objects.exists()
+
+    assert len(callbacks) == 1
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.ACCEPTED
+    record = Record.objects.get()
+    assert record.submission == submission
+    assert record.schema == simple_schema
+    assert record.data == {"name": "Alpha", "density": 1.2}

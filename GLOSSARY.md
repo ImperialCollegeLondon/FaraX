@@ -28,13 +28,14 @@ It is registered by an administrator uploading a JSON file; only the parsed JSON
 stored, and the upload is not a Raw File.
 
 **Submission**:
-A set of one or more Raw Files that an Admin submits together for a Registered Schema
-and which are processed via a specified workflow, which is optional. A Submission accepts only Raw Files.
-They are saved unchanged in the File Store, and no two files in a Submission may have
-the same name.
-It has a status: Pending, Running, Accepted, Rejected or Failed. A new Submission is
-Pending; nothing processes Submissions yet, so the other statuses are not used.
-Once created, a Submission cannot be changed or deleted by Admins.
+A request to add data to FaraX, made up of a chosen Registered Schema, optionally a
+Workflow, and one or more Raw Files submitted together by an Admin. The Raw Files are
+saved unchanged in the File Store, and no two files in a Submission may have the same
+name. A Submission starts as Pending and is processed in the background, moving to
+Running and finishing as Accepted, Rejected or Failed. It is accepted or rejected as a
+whole, and every Record it produces belongs to it. Once created, a Submission cannot be
+changed or deleted by Admins.
+_Avoid_: Upload, ingestion job, batch
 
 **Record**:
 A JSON data object that conforms to a Registered Schema and is checked against it before
@@ -54,12 +55,6 @@ A self-contained program, packaged with its own dependencies and registered for 
 Registered Schema, that turns submitted input into candidate Records for that schema.
 Input that already has the shape of a Record can be submitted without a Workflow.
 _Avoid_: Pipeline, processing step, processor, script
-
-**Submission**:
-A request to add data to FaraX, made up of a chosen Registered Schema, optionally a
-Workflow, and one or more input files. It is accepted or rejected as a whole, and every
-Record it produces belongs to it.
-_Avoid_: Upload, ingestion job, batch
 
 **Accepted**:
 The outcome of a Submission whose candidate Records all passed validation and were
