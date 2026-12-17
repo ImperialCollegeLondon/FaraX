@@ -141,6 +141,19 @@ def test_clean_refuses_workflow_for_other_schema(simple_schema, other_schema):
     assert excinfo.value.error_dict["workflow"][0].code == "workflow_schema_mismatch"
 
 
+def test_save_refuses_workflow_for_other_schema(simple_schema, other_schema):
+    """`Submission.save` refuses a mismatched Workflow, even outside a form."""
+    foreign = Workflow.objects.create(
+        name="Other parser", image=VALID_IMAGE, schema=other_schema
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        Submission.objects.create(schema=simple_schema, workflow=foreign)
+
+    assert excinfo.value.error_dict["workflow"][0].code == "workflow_schema_mismatch"
+    assert not Submission.objects.exists()
+
+
 def test_clean_allows_matching_or_no_workflow(simple_schema, workflow):
     """`Submission.clean` passes with a matching Workflow, none, or no schema."""
     Submission(schema=simple_schema, workflow=workflow).clean()

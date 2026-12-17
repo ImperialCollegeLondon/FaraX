@@ -103,9 +103,11 @@ Workflows by a data migration.
 Submission cannot be deleted. `Submission.clean()` refuses a Workflow registered for a
 different schema than the Submission's, with the error code
 `workflow_schema_mismatch`. Django calls it when validating the form, so the error shows
-on the Workflow field. Each uploaded file is a `main.RawFile`, which belongs to the
-Submission, keeps its original name in `name` and is saved unchanged in the File Store. A
-database constraint makes names unique within a Submission.
+on the Workflow field. `Submission.save()` runs the same check, so it also applies
+outside forms. Bulk operations and direct SQL are not checked. Each uploaded file is a
+`main.RawFile`, which belongs to the Submission, keeps its original name in `name` and
+is saved unchanged in the File Store. A database constraint makes names unique within a
+Submission.
 
 Submissions are created in Django Admin by choosing a schema, optionally a Workflow, and
 uploading one or more files (`SubmissionAddForm`). The Workflow dropdown labels each

@@ -301,6 +301,18 @@ class Submission(models.Model):
             ValidationError: If the Workflow's schema is not the submission's schema.
         """
         super().clean()
+        self._check_workflow_schema()
+
+    def _check_workflow_schema(self) -> None:
+        """Check that the Workflow, if any, is registered for the submission's schema.
+
+        Called by both `clean`, so forms show the error on the workflow field, and
+        `save`, so the check also applies outside forms.
+
+        Raises:
+            ValidationError: If the Workflow's schema is not the submission's schema,
+                on the `workflow` field with the code `workflow_schema_mismatch`.
+        """
         if (
             self.workflow is not None
             and self.schema_id is not None
@@ -320,6 +332,36 @@ class Submission(models.Model):
                     )
                 }
             )
+
+    def save(
+        self,
+        *,
+        force_insert: bool | tuple[ModelBase, ...] = False,
+        force_update: bool = False,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+    ) -> None:
+        """Save the submission, refusing a Workflow registered for another schema.
+
+        The Workflow check from `clean` is run first, so it applies to every save,
+        not only to forms. Bulk operations and direct SQL are not checked.
+
+        Args:
+            force_insert: If True, perform an SQL INSERT.
+            force_update: If True, perform an SQL UPDATE.
+            using: The database alias to use.
+            update_fields: The fields to update, or None for all fields.
+
+        Raises:
+            ValidationError: If the Workflow's schema is not the submission's schema.
+        """
+        self._check_workflow_schema()
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
 
     def __str__(self) -> str:
         """Return a string representation of the submission."""
