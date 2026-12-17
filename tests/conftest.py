@@ -16,6 +16,21 @@ def run_huey():
     HUEY.immediate = False
 
 
+@pytest.fixture(autouse=True)
+def no_real_docker(monkeypatch):
+    """Stop any test reaching a real Docker daemon.
+
+    Tests of the runner replace this with a mock of `docker.from_env`, which works
+    because it is patched after this autouse fixture has run.
+    """
+    from main import workflow_runner
+
+    def refuse():
+        raise RuntimeError("Tests must not use a real Docker daemon; mock it instead")
+
+    monkeypatch.setattr(workflow_runner.docker, "from_env", refuse)
+
+
 @pytest.fixture
 def superuser_client(client, django_user_model):
     """A client logged in as a superuser."""
