@@ -79,6 +79,33 @@ def test_check_candidate_records_rejects_invalid_files(
     assert info.value.messages[0].startswith(message)
 
 
+GOOD_FILE = ("good.json", b'[{"name": "A"}, {"name": "B"}]')
+
+
+@pytest.mark.parametrize(
+    "files,bad_file",
+    [
+        ([("bad.json", b'{"name": ""}'), GOOD_FILE], "bad.json"),
+        (
+            [GOOD_FILE, ("bad.jsonl", b'{"name": "C"}\n{"name": ""}\n{"name": "D"}')],
+            "bad.jsonl",
+        ),
+        (
+            [GOOD_FILE, ("bad.json", b'[{"name": "C"}, {"name": ""}]'), GOOD_FILE],
+            "bad.json",
+        ),
+    ],
+)
+def test_check_candidate_records_rejects_good_and_bad_files_together(
+    simple_jsonschema, files, bad_file
+):
+    """One invalid candidate Record rejects the whole set, however many are valid."""
+    with pytest.raises(ValidationError) as info:
+        check_candidate_records(simple_jsonschema, files)
+
+    assert info.value.messages == [f"{bad_file}: At $.name: '' should be non-empty"]
+
+
 @pytest.mark.parametrize(
     "image",
     [
