@@ -39,6 +39,7 @@ Once created, a Submission cannot be changed or deleted by Admins.
 **Record**:
 A JSON data object that conforms to a Registered Schema and is checked against it before
 being stored.
+_Avoid_: Metadata, entry
 
 A Record either comes from a Submission or is added directly by uploading a JSON file in
 Django Admin; in the latter case only the parsed JSON is stored, and the upload is not a
@@ -67,8 +68,18 @@ stored.
 
 **Rejected**:
 The outcome of a Submission whose data is at fault: its Workflow reported a problem with
-the input, or a candidate Record failed validation. Nothing from it is stored.
+the input, or a candidate Record failed validation. Nothing from it is stored except its
+Rejection Reasons.
 _Avoid_: Invalid, errored
+
+**Rejection Reason**:
+A message kept with a Rejected Submission that tells its Submitter what is wrong with the
+data and where, so it can be corrected and submitted again.
+_Avoid_: Error message, validation error
+
+**Submitter**:
+The user who made a Submission.
+_Avoid_: Owner, uploader
 
 **Failed**:
 The outcome of a Submission that couldn't be processed for reasons other than its data,
