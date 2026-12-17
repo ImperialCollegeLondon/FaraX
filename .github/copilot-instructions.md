@@ -54,6 +54,8 @@ CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18`
 
 - Implement tickets in feature branches off `main`, each in its own git worktree,
   keeping the developer's checkout untouched. Stage files by path (`git add <paths>`).
+- Write pull request descriptions using `.github/PULL_REQUEST_TEMPLATE.md`, not any
+  other structure.
 - Implement with lighter-weight models (not Opus). Review with a model from a different
   vendor to the implementer, e.g. review Anthropic models with OpenAI models.
 
