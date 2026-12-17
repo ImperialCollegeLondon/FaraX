@@ -31,7 +31,11 @@ sequenceDiagram
     W->>W: Run Workflow if any, check candidate Records
     loop Until Accepted, Rejected or Failed
         S->>A: GET /api/v1/submissions/{id}
-        A-->>S: Status, and Rejection Reasons if Rejected
+        A-->>S: Status
+    end
+    opt Rejected
+        S->>A: GET /api/v1/submissions/{id}/rejection-reasons
+        A-->>S: Rejection Reasons, one per line
     end
 ```
 
@@ -43,13 +47,14 @@ automatically (see [ADR 0007](../adr/0007-django-ninja-for-the-api.md)).
 Everything is under `/api/v1/`. Putting the version in the address now means a
 different version can be added later without breaking existing scripts.
 
-| Method and address            | What it does                                               | Permission needed            |
-| ----------------------------- | ---------------------------------------------------------- | ---------------------------- |
-| `GET /schemas`                | Lists Registered Schemas: ID and name.                     | `main.view_registeredschema` |
-| `GET /schemas/{id}`           | One Registered Schema, with its `definition`.              | `main.view_registeredschema` |
-| `GET /schemas/{id}/workflows` | The Workflows registered for a schema: ID, name and image. | `main.view_workflow`         |
-| `POST /submissions`           | Makes a Submission.                                        | `main.add_submission`        |
-| `GET /submissions/{id}`       | The status of any Submission.                              | `main.view_submission`       |
+| Method and address                         | What it does                                               | Permission needed            |
+| ------------------------------------------ | ---------------------------------------------------------- | ---------------------------- |
+| `GET /schemas`                             | Lists Registered Schemas: ID and name.                     | `main.view_registeredschema` |
+| `GET /schemas/{id}`                        | One Registered Schema, with its `definition`.              | `main.view_registeredschema` |
+| `GET /schemas/{id}/workflows`              | The Workflows registered for a schema: ID, name and image. | `main.view_workflow`         |
+| `POST /submissions`                        | Makes a Submission.                                        | `main.add_submission`        |
+| `GET /submissions/{id}`                    | The status of any Submission.                              | `main.view_submission`       |
+| `GET /submissions/{id}/rejection-reasons`  | The Rejection Reasons of a Rejected Submission.            | `main.view_submission`       |
 
 Schemas and Workflows are identified by their numeric IDs, not their names, because
 names can be corrected after registration. The schema lookup endpoints exist so that
@@ -122,31 +127,44 @@ sending the same files twice makes two Submissions.
 
 `GET /api/v1/submissions/{id}` returns:
 
-| Field               | Value                                                          |
-| ------------------- | -------------------------------------------------------------- |
-| `id`                | The Submission's ID.                                           |
-| `schema`            | ID of its Registered Schema.                                   |
-| `workflow`          | ID of its Workflow, or `null`.                                 |
-| `status`            | `pending`, `running`, `accepted`, `rejected` or `failed`.      |
-| `files`             | The names of its files.                                        |
-| `submitted_by`      | The Submitter's username.                                      |
-| `created_at`        | When it was made.                                              |
-| `finished_at`       | When it became Accepted, Rejected or Failed, otherwise `null`. |
-| `record_count`      | If Accepted, how many Records were stored, otherwise `null`.   |
-| `rejection_reasons` | If Rejected, its Rejection Reasons, otherwise an empty list.   |
-| `message`           | If Failed, a fixed explanation (see below), otherwise `null`.  |
+| Field          | Value                                                          |
+| -------------- | -------------------------------------------------------------- |
+| `id`           | The Submission's ID.                                           |
+| `schema`       | ID of its Registered Schema.                                   |
+| `workflow`     | ID of its Workflow, or `null`.                                 |
+| `status`       | `pending`, `running`, `accepted`, `rejected` or `failed`.      |
+| `files`        | The names of its files.                                        |
+| `submitted_by` | The Submitter's username.                                      |
+| `created_at`   | When it was made.                                              |
+| `finished_at`  | When it became Accepted, Rejected or Failed, otherwise `null`. |
+| `record_count` | If Accepted, how many Records were stored, otherwise `null`.   |
+| `message`      | If Failed, a fixed explanation (see below), otherwise `null`.  |
 
 Anyone allowed to view Submissions can view any Submission, as in Django Admin.
+
+The Rejection Reasons of a Rejected Submission are not part of this response, as there
+can be many of them. They have their own endpoint (see
+[Rejection Reasons](#rejection-reasons)).
 
 ## Rejection Reasons
 
 A Rejected Submission keeps a list of Rejection Reasons, so its Submitter can correct the
-data and submit it again. They are also shown on the Submission's page in Django Admin.
-The reasons are only about the data, which is what the Submitter can fix.
+data and submit it again. The reasons are only about the data, which is what the
+Submitter can fix. Each reason is one line of plain text, and they are stored together
+in a text file in the File Store, as they can be many and are never searched. The file
+is kept when the Submission's Raw Files are deleted.
 
-To be useful, a Submitter should see every problem at once, and where each one is.
-So, unlike `check_candidate_records` today, which stops at the first file with a
-problem, every file is checked and each problem becomes one reason:
+`GET /api/v1/submissions/{id}/rejection-reasons` returns that file as `text/plain`, one
+reason per line, or `404` if the Submission is unknown or not Rejected. Django Admin
+shows the first lines on the Submission's page, with a link to the whole file.
+
+Where the reasons come from depends on whether the Submission has a Workflow, as FaraX
+only understands the files itself when there isn't one.
+
+Without a Workflow, FaraX reads the files as candidate Records. To be useful, a
+Submitter should see every problem at once, and where each one is. So, unlike
+`check_candidate_records` today, which stops at the first file with a problem, every
+file is checked and each problem becomes one reason, starting with where it is:
 
 ```text
 data.jsonl, line 12: At $.density: 'x' is not of type 'number'
@@ -155,15 +173,19 @@ notes.txt: Only .json and .jsonl files can be read.
 ```
 
 Lines and list items are counted from 1. A `.json` file holding a single object has no
-item number. If there are more than 100 problems, only the first 100 are kept, followed
-by `…and N more problems.`, so a huge bad file can't fill the database.
+item number.
 
-With a Workflow:
+With a Workflow, the input can be in any format, and only the Workflow understands it:
 
-- if it rejects the data, each non-blank line of its `errors.txt` is a reason, with the
-  same limit;
+- if it rejects the data, each non-blank line of its `errors.txt` is a reason, as the
+  Workflow wrote it. The [Workflow contract](workflows.md#workflow-contract) asks for
+  each line to say where the problem is in the input;
 - problems in the candidate Records it writes are reported as
   `Workflow output, line 12: …`, because the Submitter never sees `records.jsonl`.
+
+There is a limit on the number of reasons kept, set by
+`DJANGO_REJECTION_REASONS_MAX` (10,000 by default). Beyond it, the last line is
+`…and N more problems.`, so one huge bad file can't produce a huge file of reasons.
 
 A Failed Submission is not the data's fault, and the details may expose how FaraX or the
 Workflow works, so they stay in the worker's log. The status endpoint gives the same

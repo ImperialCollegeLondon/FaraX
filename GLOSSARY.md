@@ -73,8 +73,9 @@ Rejection Reasons.
 _Avoid_: Invalid, errored
 
 **Rejection Reason**:
-A message kept with a Rejected Submission that tells its Submitter what is wrong with the
-data and where, so it can be corrected and submitted again.
+A line of text kept with a Rejected Submission that tells its Submitter what is wrong
+with the data, and where, so it can be corrected and submitted again. Without a
+Workflow FaraX writes them; with one, they come from the Workflow.
 _Avoid_: Error message, validation error
 
 **Submitter**:

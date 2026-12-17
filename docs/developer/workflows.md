@@ -55,7 +55,9 @@ container runs:
 - The Workflow writes its candidate Records to `/output/records.jsonl`, one JSON object
   per line ([JSON Lines](https://jsonlines.org/)).
 - Exit code `0` means success. To reject the data, the Workflow writes plain-text
-  messages, one per line, to `/output/errors.txt` and exits with a non-zero code.
+  messages, one per line, to `/output/errors.txt` and exits with a non-zero code. Each
+  line becomes a Rejection Reason shown to the Submitter, so it should say where the
+  problem is in the input, such as the file name and row.
 - The Workflow has no network access and never talks to the database, the File Store,
   FaraX's API or the Docker daemon.
 
