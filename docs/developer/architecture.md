@@ -62,13 +62,15 @@ record's `data` (a `JSONField`). The schema reference uses `PROTECT`, so a schem
 records cannot be deleted. `Record.save()` validates the data against the schema's
 definition with `main.validate.validate_record`, which uses `jsonschema`'s Draft 2020-12
 validator (whatever `$schema` the definition declares) and raises a Django
-`ValidationError` with code `invalid_record`. Bulk operations and direct SQL are not
-checked.
+`ValidationError` with one message, of code `invalid_record`, per problem. Each message
+starts with the path to the field, such as `At $.elements[0].symbol:`. Bulk operations
+and direct SQL are not checked.
 
 Records are added in Django Admin by choosing a schema and uploading a JSON file, which
 is subject to the same size and JSON parsing checks as schema uploads (see
-[Upload limits](index.md#upload-limits)). Only the parsed JSON is stored; the file is
-not kept and does not use the File Store. The change page shows the data read-only.
+[Upload limits](index.md#upload-limits)). Both are parsed by `main.validate.parse_json`.
+Only the parsed JSON is stored; the file is not kept and does not use the File Store.
+The change page shows the data read-only.
 
 ## Workflows
 
@@ -102,6 +104,16 @@ files (`SubmissionAddForm`); repeated file names are
 refused before anything is saved. `SubmissionAdmin` refuses change and delete
 permission, so the page of an existing Submission is read-only. A data migration gives
 the "Admin" group only the add and view permissions for Submissions.
+
+## Checking candidate Records
+
+`main.validate.check_candidate_records` takes a schema definition and the name and
+content of each submitted file, and returns the candidate Records in order. If the files
+should be Rejected, it raises a `ValidationError` whose message starts with the name of
+the file at fault; for the PoC this is only for logs and tests. It parses JSON and
+checks the schema exactly as Record uploads do, saves nothing and doesn't read the File
+Store. The accepted file formats are described in the
+[Workflow and Submission design](workflows.md#submissions).
 
 ## File Store
 

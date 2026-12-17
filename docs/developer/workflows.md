@@ -2,8 +2,9 @@
 
 !!! note
 This is the agreed design for
-[A04](https://github.com/ImperialCollegeLondon/FaraX/issues/4). None of it is
-implemented yet. Terms such as Workflow, Submission, candidate Record, Accepted,
+[A04](https://github.com/ImperialCollegeLondon/FaraX/issues/4). Only parts of it are
+implemented so far; the [Architecture](architecture.md) page describes what exists.
+Terms such as Workflow, Submission, candidate Record, Accepted,
 Rejected and Failed are defined in the glossary (`GLOSSARY.md`).
 
 ## Overview
@@ -80,11 +81,20 @@ status: Pending, Running, Accepted, Rejected or Failed. For the PoC only the sta
 stored, and only members of the Admin group can make and view Submissions. A data
 migration gives the group the permissions it needs.
 
-A Submission without a Workflow accepts `.jsonl` files (one candidate Record per line),
-the preferred format for many Records, and `.json` files holding either one candidate
-Record or a list of them (useful when Records are too big to read on one line); anything
-else is Rejected. It goes through
-the queue like any other Submission.
+A Submission without a Workflow accepts two kinds of files:
+
+- `.jsonl` files, with one candidate Record per line. This is the preferred format for
+  many Records. Blank lines are skipped.
+- `.json` files, holding one candidate Record or a list of them. The list form is useful
+  when Records are too big to read on one line.
+
+A Submission can contain one or both file types.
+
+Extensions are not case-sensitive. The Submission is Rejected if any file has another
+extension or isn't valid JSON, if any candidate Record isn't a JSON object or doesn't
+match the schema, or if there are no candidate Records at all (see
+[Checking candidate Records](architecture.md#checking-candidate-records)). It goes
+through the queue like any other Submission.
 
 All candidate Records are stored in one transaction, and only if every one passes
 validation. Each stored Record links to its Submission. That link is optional on
@@ -126,8 +136,9 @@ end is a manual check, recorded in the pull request.
 
 ## Deferred
 
-- User-friendly error reporting to submitters, including formatted validation errors
-  (see [#63](https://github.com/ImperialCollegeLondon/FaraX/issues/63)), until the MVP.
+- User-friendly error reporting to submitters until the MVP: Submissions only store
+  their status (see also
+  [#63](https://github.com/ImperialCollegeLondon/FaraX/issues/63)).
 - Single-entry Submissions ([B03](https://github.com/ImperialCollegeLondon/FaraX/issues/11))
   and Submissions by non-Admin users.
 - What happens when a run finishes after its Submission was marked as failed.

@@ -1,6 +1,5 @@
 """Forms module for the main app."""
 
-import json
 from collections.abc import Sequence
 
 from django import forms
@@ -8,39 +7,23 @@ from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 
 from .models import Record, RegisteredSchema, Submission
-from .validate import validate_record, validate_registered_schema
+from .validate import parse_json, validate_record, validate_registered_schema
 
 
-def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Build a JSON object, rejecting keys that appear more than once."""
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise forms.ValidationError(
-                "The file repeats the key %(key)s within one object.",
-                params={"key": json.dumps(key)},
-                code="duplicate_key",
-            )
-        result[key] = value
-    return result
+def _validate_json_file(uploaded: UploadedFile[bytes], size_limit: int) -> object:
+    """Parse an uploaded file as JSON, after checking its size.
 
+    Args:
+        uploaded: The uploaded file.
+        size_limit: The largest size allowed, in bytes.
 
-def _reject_constant(name: str) -> float:
-    """Reject `NaN`, `Infinity` and `-Infinity`, which are not standard JSON.
+    Returns:
+        The parsed value, which is never `null`.
 
-    `json.loads` only calls this with one of those three strings.
+    Raises:
+        ValidationError: If the file is too large, isn't valid JSON (see
+            `main.validate.parse_json`) or holds `null`.
     """
-    raise forms.ValidationError(
-        "The file contains %(name)s, which is not a valid JSON number.",
-        params={"name": name},
-        code="non_standard_number",
-    )
-
-
-def _validate_json_file(
-    uploaded: UploadedFile[bytes], size_limit: int
-) -> dict[str, object]:
-    """Parse the uploaded file as JSON and return the parsed value."""
     # Whilst it's possible to create an UploadedFile without a size attribute, Django's
     # file upload machinery always sets it. So if it's missing, something is wrong with
     # the test or the framework.
@@ -57,18 +40,7 @@ def _validate_json_file(
             },
             code="too_large",
         )
-    try:
-        data = json.loads(
-            uploaded.read().decode("utf-8-sig"),
-            object_pairs_hook=_reject_duplicate_keys,
-            parse_constant=_reject_constant,
-        )
-    except ValueError as error:  # includes UnicodeDecodeError
-        raise forms.ValidationError(
-            "The file is not valid JSON: %(error)s",
-            params={"error": error},
-            code="invalid_json",
-        ) from error
+    data = parse_json(uploaded.read())
     if data is None:
         raise forms.ValidationError("JSON data must be non-null.", code="null_json")
     return data
