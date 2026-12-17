@@ -75,7 +75,13 @@ uv run python manage.py create_huey_tables   # only needed with PostgreSQL
 uv run python manage.py run_huey
 ```
 
-The worker logs to the terminal it runs in; stop it with `Ctrl+C`.
+The worker logs to the terminal it runs in, including the progress of each Submission
+and everything its Workflow printed, on lines starting `Submission <id>:`. Stop it with
+`Ctrl+C`.
+
+Processing a Submission that has a Workflow needs Docker on the machine the worker runs
+on, and the user running `run_huey` must be allowed to use it (on Linux, for example, by
+being in the `docker` group). See [Running Workflows](architecture.md#running-workflows).
 
 The tests run tasks in huey's immediate mode (see `tests/conftest.py`): a task runs as
 soon as it is called, in the same process, so they need no worker.
@@ -91,7 +97,8 @@ installed but Docker. `docker-compose.yml` defines three services:
   the container can't change it. Rebuild the image (`docker compose build`) only after
   changing dependencies.
 - `worker` runs the [background worker](#background-worker) from the same image and
-  settings as `web`, with the File Store mounted.
+  settings as `web`, with the File Store mounted. It also gets the host's Docker socket,
+  to start Workflow containers, so it can control the host's Docker.
 - `postgres` runs PostgreSQL 18.
 
 All read the git-ignored `.env` file, created from `.env.example`. The database and the
@@ -99,9 +106,13 @@ File Store are kept on the named volumes `postgres` and `media`, so their conten
 survive `docker compose down`. Use `docker compose down -v` to delete them.
 
 ```bash
-cp .env.example .env     # once; the example values work as they are
+cp .env.example .env     # once; then set DOCKER_GID in .env, see below
 docker compose up        # start the stack (add -d to run it in the background)
 ```
+
+The worker runs as an unprivileged user, so it must join the group that owns the Docker
+socket. Set `DOCKER_GID` in `.env` to that group's ID (`.env.example`
+explains how to find it); Docker Compose refuses to start without it.
 
 Migrations are applied each time the `web` service starts; restart it
 (`docker compose restart web`) to apply migrations added while it is running. In
@@ -209,6 +220,9 @@ uv run mkdocs serve              # preview the documentation
     - [0002 PostgreSQL in production, SQLite tolerated for local development](../adr/0002-postgresql-with-sqlite-for-local-development.md)
     - [0003 Raw Files are kept in a File Store, not the database](../adr/0003-raw-files-in-file-store.md)
     - [0004 Registered Schema definitions are immutable (proposed)](../adr/0004-immutable-registered-schemas.md)
+    - [huey for background tasks, queued in the database](../adr/0005-huey-for-background-tasks.md)
+    - [Workflows are container images whose output FaraX validates](../adr/0005-workflows-as-container-images.md)
+    - [Huey with PostgreSQL storage runs Workflows in the background](../adr/0006-huey-for-background-workflows.md)
 
 [WhiteNoise]: https://whitenoise.readthedocs.io/
 [Install uv]: https://docs.astral.sh/uv/getting-started/installation/

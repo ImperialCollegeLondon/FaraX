@@ -2,8 +2,14 @@
 
 !!! note
 This is the agreed design for
-[A04](https://github.com/ImperialCollegeLondon/FaraX/issues/4). Only parts of it are
-implemented so far; the [Architecture](architecture.md) page describes what exists.
+[A04](https://github.com/ImperialCollegeLondon/FaraX/issues/4). Running a Workflow for
+a Submission is implemented. Still to do are the time, memory and CPU limits
+([#74](https://github.com/ImperialCollegeLondon/FaraX/issues/74)), deleting the Raw
+Files of Rejected and Failed Submissions and the "Mark as failed" action
+([#72](https://github.com/ImperialCollegeLondon/FaraX/issues/72)), and the guide for
+Workflow authors and an example Workflow
+([#75](https://github.com/ImperialCollegeLondon/FaraX/issues/75)). The
+[Architecture](architecture.md) page describes what exists.
 Terms such as Workflow, Submission, candidate Record, Accepted,
 Rejected and Failed are defined in the glossary (`GLOSSARY.md`).
 
@@ -50,26 +56,34 @@ it.
 The contract uses only files and an exit code, so it doesn't depend on where the
 container runs:
 
-- The Submission's files are placed read-only in `/input` with their original names.
-  A Submission can't contain two files with the same name.
+- The Submission's files are copied into `/input` with their original names and
+  read-only permissions. A Workflow running as `root` can still change its own copies,
+  but that never affects the Raw Files kept by FaraX. A Submission can't contain two
+  files with the same name.
 - The Workflow writes its candidate Records to `/output/records.jsonl`, one JSON object
   per line ([JSON Lines](https://jsonlines.org/)).
 - Exit code `0` means success. To reject the data, the Workflow writes plain-text
   messages, one per line, to `/output/errors.txt` and exits with a non-zero code.
+- The image must not already contain `/output/records.jsonl` or `/output/errors.txt`.
+  Such files would be mistaken for the Workflow's own output, so FaraX doesn't start the
+  container and the Submission is Failed.
 - The Workflow has no network access and never talks to the database, the File Store,
   FaraX's API or the Docker daemon.
 
 The outcome is decided as follows:
 
-| Workflow result                                               | Submission outcome |
-| ------------------------------------------------------------- | ------------------ |
-| Exit `0` and `records.jsonl` passes validation                | Accepted           |
-| Exit `0` and any candidate Record fails validation            | Rejected           |
-| Exit `0` and `records.jsonl` is empty                         | Rejected           |
-| Exit `0` and `records.jsonl` is missing                       | Failed             |
-| Non-zero exit with `errors.txt`                               | Rejected           |
-| Non-zero exit without `errors.txt`                            | Failed             |
-| Time limit or memory limit exceeded, or image can't be pulled | Failed             |
+| Workflow result                                                                               | Submission outcome |
+| --------------------------------------------------------------------------------------------- | ------------------ |
+| Exit `0` and `records.jsonl` passes validation                                                | Accepted           |
+| Exit `0` and any candidate Record fails validation                                            | Rejected           |
+| Exit `0` and `records.jsonl` is empty                                                         | Rejected           |
+| Exit `0` and `records.jsonl` is missing                                                       | Failed             |
+| Non-zero exit with `errors.txt`                                                               | Rejected           |
+| Non-zero exit without `errors.txt`                                                            | Failed             |
+| Time limit or memory limit exceeded, image can't be pulled, or image already has output files | Failed             |
+
+If the Workflow exits with `0` and also writes `errors.txt`, the outcome is decided by
+`records.jsonl` as above, and the messages are only written to the log.
 
 The contract will also be documented for Workflow authors in `docs/workflows.md`, with a
 minimal example Workflow in `workflows/example/`, when it is implemented.
@@ -112,27 +126,36 @@ task is enqueued with `transaction.on_commit` once the Submission is saved. Loca
 development without PostgreSQL uses `SqliteHuey`.
 
 The worker runs Workflow containers with the host's Docker daemon, so it mounts
-`/var/run/docker.sock` and the `media` volume. Access to the Docker socket effectively
-gives it root on the host; this is accepted for the PoC and must be addressed before
-production. The worker copies the input files into the container and copies the output
-back out through the Docker API rather than sharing folders, which keeps other platforms
-(for example Azure Container Apps Jobs) possible later.
+`/var/run/docker.sock` and the `media` volume. Because containers run as an
+unprivileged user, Compose adds the worker to the group that owns the socket
+(`group_add`), whose ID you give in `DOCKER_GID` (see
+[Deploying on a virtual machine](deployment.md)). Access to the Docker socket
+effectively gives it root on the host; this is accepted for the PoC and must be
+addressed before production. The worker copies the input files into the container and
+copies the output back out through the Docker API rather than sharing folders, which
+keeps other platforms (for example Azure Container Apps Jobs) possible later.
 
-Global worker settings control the maximum run time, memory and CPUs of a Workflow run
-and the number of simultaneous runs (one by default). The worker enforces the time limit
-by waiting for the container and killing it when the limit is reached; Docker enforces
-memory and CPU limits. The worker writes each run's stdout, stderr and `errors.txt` to
-its own log, tagged with the Submission ID, so Admins can read them with
-`docker compose logs worker`.
+The worker writes each run's stdout, stderr and `errors.txt` to its own log, tagged with
+the Submission ID, so Admins can read them with `docker compose logs worker`.
+
+Not yet implemented
+([#74](https://github.com/ImperialCollegeLondon/FaraX/issues/74)): global worker
+settings will control the maximum run time, memory and CPUs of a Workflow run and the
+number of simultaneous runs (one by default). The worker will enforce the time limit by
+waiting for the container and killing it when the limit is reached; Docker will enforce
+memory and CPU limits.
 
 If the worker dies mid-run, the Submission stays Running. Admins can use a
 "Mark as failed" action in Django Admin, available only on Running Submissions.
 
 ## Verification
 
-Tests use huey's immediate mode and a fake runner that simulates Workflow outputs, exit
-codes and timeouts without Docker. Running the researchers' exemplar Workflows end to
-end is a manual check, recorded in the pull request.
+Tests use huey's immediate mode and standard mocks instead of Docker (see
+[Conventions](conventions.md#tests-and-type-checking)). Timeouts will be tested when
+they are implemented
+([#74](https://github.com/ImperialCollegeLondon/FaraX/issues/74)). Running the
+researchers' exemplar Workflows end to end is a manual check, recorded in the pull
+request.
 
 ## Deferred
 

@@ -10,6 +10,8 @@ Project-specific rules for working on FaraX's Django code. The general coding st
   [User model](architecture.md#user-model)).
 - Save and read Raw Files through Django's storage API, never by file paths, and never
   store Raw Files in the database (see [File Store](architecture.md#file-store)).
+- Only `main/workflow_runner.py` talks to Docker (see
+  [Running Workflows](architecture.md#running-workflows)).
 - Don't add SQLite-specific code paths or skip tests on SQLite. If a PostgreSQL-only
   feature is needed, drop SQLite support instead (see
   [Database](architecture.md#database)).
@@ -38,6 +40,10 @@ Document every new environment variable in `.env.example` and in the
   fixtures. Test behaviour, not settings values or the framework itself.
 - Tests of the production settings run Django in a subprocess (see
   `tests/test_production_settings.py`), so they don't affect the rest of the session.
+- Tests never use a real Docker daemon. To test the outcome of a Submission, mock
+  `main.tasks.run_workflow`. To test the runner itself, mock `docker.from_env` in
+  `main.workflow_runner` (see `tests/test_workflow_runner.py`). An autouse fixture makes
+  any other use of Docker fail.
 - mypy uses the django-stubs plugin. The pre-commit mypy hook runs
   `uv run --no-sync mypy .` in the project's virtual environment, so add type stubs as
   development dependencies (`uv add --dev`). The pre-commit workflow skips this hook
