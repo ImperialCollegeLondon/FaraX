@@ -193,7 +193,7 @@ directory unless `DJANGO_MEDIA_ROOT` points somewhere else.
 uv run pytest                    # run the tests
 uv run mypy .                    # type check
 uv run pre-commit run --all-files  # lint and format
-uv run mkdocs serve              # preview the documentation
+uv run zensical serve            # preview the documentation
 ```
 
 ## Contents
