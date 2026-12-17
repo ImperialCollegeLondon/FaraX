@@ -9,6 +9,7 @@ from django.db.models import ProtectedError
 from django.urls import reverse
 
 from main.models import RawFile, Record, RegisteredSchema, Submission, Workflow
+from main.workflow_runner import WorkflowResult
 
 VALID_IMAGE = f"ghcr.io/some-org/some-workflow@sha256:{'a' * 64}"
 
@@ -241,4 +242,35 @@ def test_create_submission_queues_processing_on_commit(
     record = Record.objects.get()
     assert record.submission == submission
     assert record.schema == simple_schema
+    assert record.data == {"name": "Alpha", "density": 1.2}
+
+
+def test_create_submission_with_workflow_runs_it_on_commit(
+    superuser_client,
+    simple_schema,
+    workflow,
+    mocker,
+    django_capture_on_commit_callbacks,
+):
+    """A Submission with a Workflow is run on commit and its Records are stored."""
+    run_workflow = mocker.patch(
+        "main.tasks.run_workflow",
+        return_value=WorkflowResult(
+            exit_code=0,
+            output="",
+            records=b'{"name": "Alpha", "density": 1.2}\n',
+            errors=None,
+        ),
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = add(superuser_client, simple_schema, files("data.csv"), workflow)
+        assert response.status_code == HTTPStatus.FOUND
+
+    run_workflow.assert_called_once()
+    assert run_workflow.call_args.args[0] == workflow.image
+    submission = Submission.objects.get()
+    assert submission.status == Submission.Status.ACCEPTED
+    record = Record.objects.get()
+    assert record.submission == submission
     assert record.data == {"name": "Alpha", "density": 1.2}

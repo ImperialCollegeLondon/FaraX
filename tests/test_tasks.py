@@ -1,11 +1,16 @@
 """Tests for the background task setup and submission processing."""
 
+import gc
+import logging
+
+import docker.errors
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from huey.contrib.djhuey import task
 
-from main.models import RawFile, Record, Submission
+from main.models import RawFile, Record, Submission, Workflow
 from main.tasks import process_submission
+from main.workflow_runner import ImagePullError, OutputNotEmptyError, WorkflowResult
 
 
 @pytest.fixture(autouse=True)
@@ -25,9 +30,11 @@ def test_task_runs_immediately_without_worker():
     assert simple_task()() == "Print simple output"
 
 
-def _make_submission(schema, files: list[tuple[str, bytes]]) -> Submission:
+def _make_submission(
+    schema, files: list[tuple[str, bytes]], workflow: Workflow | None = None
+) -> Submission:
     """Create a pending Submission with the given Raw Files in the File Store."""
-    submission = Submission.objects.create(schema=schema)
+    submission = Submission.objects.create(schema=schema, workflow=workflow)
     for name, content in files:
         RawFile.objects.create(
             submission=submission,
@@ -161,3 +168,223 @@ def test_process_submission_rejected_after_flushed_batch_keeps_no_records(
     submission.refresh_from_db()
     assert submission.status == Submission.Status.REJECTED
     assert not Record.objects.exists()
+
+
+def test_rejected_submission_leaves_database_connection_usable(simple_schema):
+    """After a rollback, cleaning up the task leaves later queries working.
+
+    Regression test: reading Raw Files with a server-side cursor on PostgreSQL broke
+    the connection once the rejected transaction had been rolled back.
+    """
+    submission = _make_submission(
+        simple_schema,
+        [("a_good.json", b'{"name": "A"}'), ("b_bad.json", b'{"density": 1.0}')],
+    )
+
+    process_submission(submission.pk)
+    gc.collect()
+
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.REJECTED
+
+
+def result(
+    exit_code: int = 0,
+    output: str = "",
+    records: bytes | None = None,
+    errors: bytes | None = None,
+) -> WorkflowResult:
+    """Build what a Workflow run left behind, by default a quiet exit with code 0."""
+    return WorkflowResult(
+        exit_code=exit_code, output=output, records=records, errors=errors
+    )
+
+
+def process_with_workflow(schema, workflow) -> Submission:
+    """Process a Submission with a CSV file and the Workflow, and return it."""
+    submission = _make_submission(schema, [("data.csv", b"name\nAlpha\n")], workflow)
+
+    process_submission(submission.pk)
+
+    submission.refresh_from_db()
+    return submission
+
+
+def test_workflow_is_run_on_the_raw_files(simple_schema, workflow, mocker):
+    """The Workflow's image and the Raw Files, as name and file pairs, are passed on."""
+    run_workflow = mocker.patch(
+        "main.tasks.run_workflow", return_value=result(records=b'{"name": "A"}\n')
+    )
+    submission = _make_submission(
+        simple_schema,
+        [("b.csv", b"2,2\n"), ("a.csv", b"1,1\n")],
+        workflow,
+    )
+
+    process_submission(submission.pk)
+
+    run_workflow.assert_called_once()
+    image, inputs = run_workflow.call_args.args
+    assert image == workflow.image
+    contents = {}
+    for name, file in inputs:
+        with file.open("rb") as opened:
+            contents[name] = opened.read()
+    assert contents == {"a.csv": b"1,1\n", "b.csv": b"2,2\n"}
+
+
+def test_workflow_accepted(simple_schema, workflow, mocker):
+    """Exit code 0 and valid Records in records.jsonl: Accepted, Records stored."""
+    records = b'{"name": "Alpha", "density": 1.5}\n{"name": "Beta"}\n'
+    mocker.patch("main.tasks.run_workflow", return_value=result(records=records))
+
+    submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.ACCEPTED
+    stored = list(submission.records.order_by("pk"))
+    assert [r.data for r in stored] == [
+        {"name": "Alpha", "density": 1.5},
+        {"name": "Beta"},
+    ]
+    assert all(r.schema_id == simple_schema.pk for r in stored)
+    assert all(r.submission_id == submission.pk for r in stored)
+
+
+def test_workflow_ignores_errors_txt_after_success(simple_schema, workflow, mocker):
+    """With exit code 0, an errors.txt does not change the outcome."""
+    mocker.patch(
+        "main.tasks.run_workflow",
+        return_value=result(records=b'{"name": "A"}\n', errors=b"warning\n"),
+    )
+
+    submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.ACCEPTED
+
+
+@pytest.mark.parametrize(
+    "workflow_result",
+    [
+        result(records=b'{"name": "A"}\n{"density": 1}\n'),
+        result(records=b"[1, 2]\n"),
+        result(records=b"\n  \n"),
+        result(records=b""),
+        result(exit_code=1, errors=b"no density in row 2\n"),
+        result(exit_code=2, errors=b"bad\n", records=b'{"name": "A"}\n'),
+    ],
+    ids=[
+        "invalid-record",
+        "not-an-object",
+        "blank-lines-only",
+        "empty-file",
+        "non-zero-with-errors",
+        "non-zero-with-errors-and-records",
+    ],
+)
+def test_workflow_rejected(simple_schema, workflow, mocker, workflow_result):
+    """Bad data, no Records, or an errors.txt with a failure: Rejected."""
+    mocker.patch("main.tasks.run_workflow", return_value=workflow_result)
+
+    submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.REJECTED
+    assert not Record.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "workflow_result",
+    [
+        result(),
+        result(errors=b"oops\n"),
+        result(exit_code=1, records=b'{"name": "A"}\n'),
+        result(exit_code=137),
+    ],
+    ids=["no-records", "no-records-with-errors", "non-zero-without-errors", "killed"],
+)
+def test_workflow_failed(simple_schema, workflow, mocker, workflow_result):
+    """A Workflow that doesn't do its job: Failed."""
+    mocker.patch("main.tasks.run_workflow", return_value=workflow_result)
+
+    submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.FAILED
+    assert not Record.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ImagePullError("Could not pull it"), OutputNotEmptyError("Already has files")],
+    ids=["image-pull-error", "output-not-empty"],
+)
+def test_workflow_that_cannot_run_fails(simple_schema, workflow, mocker, caplog, error):
+    """An image that can't be pulled or run: Failed, logged without a traceback."""
+    mocker.patch("main.tasks.run_workflow", side_effect=error)
+
+    with caplog.at_level(logging.INFO, logger="main.tasks"):
+        submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.FAILED
+    assert not Record.objects.exists()
+    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warning.exc_info is None
+    assert warning.getMessage() == f"Submission {submission.pk}: failed. {error}"
+
+
+def test_workflow_unexpected_error_fails(simple_schema, workflow, mocker, caplog):
+    """Something unexpected, such as Docker failing: Failed, logged with a traceback."""
+    mocker.patch("main.tasks.run_workflow", side_effect=docker.errors.APIError("boom"))
+
+    with caplog.at_level(logging.INFO, logger="main.tasks"):
+        submission = process_with_workflow(simple_schema, workflow)
+
+    assert submission.status == Submission.Status.FAILED
+    assert not Record.objects.exists()
+    [error] = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert error.exc_info is not None
+
+
+def test_workflow_failure_is_logged_without_traceback(
+    simple_schema, workflow, mocker, caplog
+):
+    """A Workflow that fails is a warning with the reason, not a traceback."""
+    mocker.patch("main.tasks.run_workflow", return_value=result(exit_code=1))
+
+    with caplog.at_level(logging.INFO, logger="main.tasks"):
+        submission = process_with_workflow(simple_schema, workflow)
+
+    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warning.exc_info is None
+    assert warning.getMessage() == (
+        f"Submission {submission.pk}: failed. "
+        "The Workflow exited with code 1 without writing errors.txt."
+    )
+
+
+def test_workflow_output_is_logged_with_submission_id(
+    simple_schema, workflow, mocker, caplog
+):
+    """Each line the Workflow printed or wrote to errors.txt is logged, tagged."""
+    mocker.patch(
+        "main.tasks.run_workflow",
+        return_value=result(
+            exit_code=1,
+            output="starting\nfinished badly\n",
+            errors=b"row 2: no density\nrow 3: no name\n",
+        ),
+    )
+
+    with caplog.at_level(logging.INFO, logger="main.tasks"):
+        submission = process_with_workflow(simple_schema, workflow)
+
+    tag = f"Submission {submission.pk}:"
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages[:6] == [
+        f"{tag} running Workflow Parser v1 ({workflow.image}).",
+        f"{tag} [output] starting",
+        f"{tag} [output] finished badly",
+        f"{tag} [errors.txt] row 2: no density",
+        f"{tag} [errors.txt] row 3: no name",
+        f"{tag} Workflow exited with code 1.",
+    ]
+    assert messages[6].startswith(f"{tag} rejected.")
+    assert "row 2: no density" in messages[6]
