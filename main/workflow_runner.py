@@ -13,6 +13,7 @@ to `/output/records.jsonl`. To reject the data it writes plain-text messages to
 container is always removed afterwards.
 """
 
+import io
 import tarfile
 import tempfile
 from collections.abc import Iterable
@@ -180,6 +181,9 @@ def _add_folder(archive: tarfile.TarFile, name: str, mode: int) -> None:
 def _read_output_file(container: Container, path: str) -> bytes | None:
     """Copy a file out of a container.
 
+    The archive Docker sends is read into memory rather than a temporary file, as
+    the file's contents are returned in memory anyway.
+
     Args:
         container: The container, which has finished running.
         path: The absolute path of the file in the container.
@@ -189,12 +193,9 @@ def _read_output_file(container: Container, path: str) -> bytes | None:
     """
     try:
         stream, _ = container.get_archive(path)
-        with tempfile.TemporaryFile() as archive_file:
-            for chunk in stream:
-                archive_file.write(chunk)
-            archive_file.seek(0)
-            with tarfile.open(fileobj=archive_file, mode="r") as archive:
-                content = archive.extractfile(archive.getmembers()[0])
-                return None if content is None else content.read()
+        data = b"".join(stream)
     except docker.errors.NotFound:
         return None
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r") as archive:
+        content = archive.extractfile(archive.getmembers()[0])
+        return None if content is None else content.read()

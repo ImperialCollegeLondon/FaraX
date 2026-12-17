@@ -163,15 +163,21 @@ A run goes through these steps:
    `OutputNotEmptyError` without starting the container, and the Submission is Failed.
 5. Start the container and wait for it to finish.
 6. Collect what the container printed, then copy `records.jsonl` and `errors.txt` out
-   of `/output`.
+   of `/output`. They are read in memory, as their contents are kept anyway.
 7. Always remove the container, and any anonymous volumes the image declared, even if
    something went wrong.
 
 Files are copied through the Docker API rather than shared as folders, so the worker
-and Docker don't need to share a file system. `process_submission` runs the Workflow
-outside any database transaction, as a run can be long, and only opens one to store the
-Records. It decides the outcome from the result, as set out in the
-[Workflow contract](workflows.md#workflow-contract).
+and Docker don't need to share a file system. Sharing folders wouldn't be simpler
+here: the worker is itself a container using the host's Docker, and Docker looks for
+the source of a bind mount on the host, so the worker can't simply mount a folder it
+created. Mounting the File Store instead would show a Workflow every Submission's
+files, under their stored rather than original names. Raw Files have no size limit,
+so the input archive is built in a temporary file rather than in memory.
+
+`process_submission` runs the Workflow outside any database transaction, as a run can be
+long, and only opens one to store the Records. It decides the outcome from the result,
+as set out in the [Workflow contract](workflows.md#workflow-contract).
 
 The task logs the progress of each Submission, and every line starts with
 `Submission <id>:`, so one Submission's lines can be found with `grep`. The lines
