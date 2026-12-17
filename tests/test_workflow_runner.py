@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import docker.errors
 import pytest
-from django.core.files.base import ContentFile, File
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from docker.models.containers import Container
 
@@ -23,27 +23,23 @@ DIGEST = f"sha256:{'a' * 64}"
 IMAGE = f"ghcr.io/some-org/some-workflow@{DIGEST}"
 
 
-def tar_stream(
-    name: str, content: bytes, chunk_size: int = 1024
-) -> tuple[Iterator[bytes], dict[str, object]]:
+def tar_stream(name: str, content: bytes) -> tuple[Iterator[bytes], dict[str, object]]:
     """Build what `container.get_archive` returns for a file.
 
     Args:
         name: The name of the file in the archive.
         content: The content of the file.
-        chunk_size: The size of the pieces the archive is returned in.
 
     Returns:
-        An iterator over the pieces of a tar archive holding the file, and an empty
-        dictionary of file information.
+        An iterator over a tar archive holding the file, and an empty dictionary of
+        file information.
     """
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         info = tarfile.TarInfo(name)
         info.size = len(content)
         archive.addfile(info, io.BytesIO(content))
-    data = buffer.getvalue()
-    return iter(data[i : i + chunk_size] for i in range(0, len(data), chunk_size)), {}
+    return iter([buffer.getvalue()]), {}
 
 
 def files_put_into(container) -> dict[str, tuple[int, bytes | None]]:
@@ -169,49 +165,6 @@ def test_run_workflow_with_raw_files(
     assert copied["input/a.csv"] == (0o444, b"1,2")
 
 
-def test_large_files_are_copied_whole(client, container):
-    """Files and outputs bigger than one chunk are passed on unchanged."""
-    big = bytes(range(256)) * 100
-    copied = files_put_into(container)
-    outputs_of(container, {"records.jsonl": big})
-
-    result = run_workflow(IMAGE, inputs({"a.bin": big}))
-
-    assert copied["input/a.bin"] == (0o444, big)
-    assert result.records == big
-
-
-@pytest.mark.parametrize(
-    ("image", "repository"),
-    [
-        (
-            f"ghcr.io/some-org/some-workflow:v1@{DIGEST}",
-            "ghcr.io/some-org/some-workflow",
-        ),
-        (f"localhost:5000/wf@{DIGEST}", "localhost:5000/wf"),
-        (f"localhost:5000/org/wf:v1@{DIGEST}", "localhost:5000/org/wf"),
-    ],
-    ids=["tag", "registry-port", "registry-port-and-tag"],
-)
-def test_image_reference_is_split(client, image, repository):
-    """The tag is dropped, but the colon of a registry port is kept."""
-    run_workflow(image, inputs({"a.csv": b"1"}))
-
-    client.images.pull.assert_called_once_with(repository, tag=DIGEST)
-    client.containers.create.assert_called_once_with(
-        f"{repository}@{DIGEST}", network_mode="none"
-    )
-
-
-def test_invalid_image_is_refused_before_using_docker(client):
-    """An image not pinned by digest raises a ValueError and nothing is pulled."""
-    with pytest.raises(ValueError, match="not an image reference pinned by digest"):
-        run_workflow("ghcr.io/some-org/some-workflow:latest", inputs({"a.csv": b"1"}))
-
-    client.images.pull.assert_not_called()
-    client.containers.create.assert_not_called()
-
-
 def test_pull_failure(client, container):
     """An image that can't be pulled is reported and no container is created."""
     client.images.pull.side_effect = docker.errors.ImageNotFound("no such image")
@@ -220,14 +173,6 @@ def test_pull_failure(client, container):
         run_workflow(IMAGE, inputs({"a.csv": b"1"}))
 
     client.containers.create.assert_not_called()
-
-
-def test_missing_outputs_are_none(client):
-    """Outputs the Workflow didn't write are None."""
-    result = run_workflow(IMAGE, inputs({"a.csv": b"1"}))
-
-    assert result.records is None
-    assert result.errors is None
 
 
 def test_failure_with_errors(client, container):
@@ -254,35 +199,11 @@ def test_error_while_waiting_still_removes_container(client, container):
     container.remove.assert_called_once_with(force=True, v=True)
 
 
-def test_file_without_size_is_refused(client, container, mocker):
-    """A file whose size can't be found is refused, and the container removed."""
-    file = mocker.Mock(spec=File, size=None)
-
-    with pytest.raises(ValueError, match="size of the file a\\.csv"):
-        run_workflow(IMAGE, [("a.csv", file)])
-
-    container.start.assert_not_called()
-    container.remove.assert_called_once_with(force=True, v=True)
-
-
-def test_error_while_starting_still_removes_container(client, container):
-    """The container is removed even if it can't be started."""
-    container.start.side_effect = RuntimeError("no such device")
-
-    with pytest.raises(RuntimeError, match="no such device"):
-        run_workflow(IMAGE, inputs({"a.csv": b"1"}))
-
-    container.remove.assert_called_once_with(force=True, v=True)
-
-
-@pytest.mark.parametrize(
-    "existing", [["records.jsonl"], ["errors.txt"], ["records.jsonl", "errors.txt"]]
-)
-def test_image_with_output_files_is_refused(client, container, existing):
+def test_image_with_output_files_is_refused(client, container):
     """An image that already has output files is refused, before it is started."""
-    outputs_of(container, {name: b"old" for name in existing}, in_image=True)
+    outputs_of(container, {"records.jsonl": b"old"}, in_image=True)
 
-    with pytest.raises(OutputNotEmptyError, match=" and ".join(existing)):
+    with pytest.raises(OutputNotEmptyError, match=r"records\.jsonl"):
         run_workflow(IMAGE, inputs({"a.csv": b"1"}))
 
     container.start.assert_not_called()

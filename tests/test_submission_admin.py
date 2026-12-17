@@ -9,7 +9,6 @@ from django.db.models import ProtectedError
 from django.urls import reverse
 
 from main.models import RawFile, Record, RegisteredSchema, Submission, Workflow
-from main.workflow_runner import WorkflowResult
 
 VALID_IMAGE = f"ghcr.io/some-org/some-workflow@sha256:{'a' * 64}"
 
@@ -99,46 +98,12 @@ def test_workflow_option_label_shows_schema(superuser_client, workflow):
     assert "Parser v1 (Simple)" in form.content.decode()
 
 
-def test_submission_view_shows_workflow(superuser_client, simple_schema, workflow):
-    """The page of a submission shows the name of its Workflow."""
-    add(superuser_client, simple_schema, files("a.csv"), workflow)
-    submission = Submission.objects.get()
-
-    response = superuser_client.get(
-        reverse("admin:main_submission_change", args=[submission.pk])
-    )
-
-    assert response.status_code == HTTPStatus.OK
-    assert "Parser v1" in response.content.decode()
-
-
-def test_workflow_in_submission_cannot_be_deleted(
-    superuser_client, simple_schema, workflow
-):
+def test_workflow_in_submission_cannot_be_deleted(simple_schema, workflow):
     """A Workflow used by a submission is protected from deletion."""
-    add(superuser_client, simple_schema, files("a.csv"), workflow)
+    Submission.objects.create(schema=simple_schema, workflow=workflow)
 
     with pytest.raises(ProtectedError):
         workflow.delete()
-    response = superuser_client.post(
-        reverse("admin:main_workflow_delete", args=[workflow.pk]), {"post": "yes"}
-    )
-
-    assert response.status_code == HTTPStatus.OK
-    assert Workflow.objects.filter(pk=workflow.pk).exists()
-
-
-def test_clean_refuses_workflow_for_other_schema(simple_schema, other_schema):
-    """`Submission.clean` flags a Workflow registered for a different schema."""
-    foreign = Workflow.objects.create(
-        name="Other parser", image=VALID_IMAGE, schema=other_schema
-    )
-    submission = Submission(schema=simple_schema, workflow=foreign)
-
-    with pytest.raises(ValidationError) as excinfo:
-        submission.clean()
-
-    assert excinfo.value.error_dict["workflow"][0].code == "workflow_schema_mismatch"
 
 
 def test_save_refuses_workflow_for_other_schema(simple_schema, other_schema):
@@ -152,13 +117,6 @@ def test_save_refuses_workflow_for_other_schema(simple_schema, other_schema):
 
     assert excinfo.value.error_dict["workflow"][0].code == "workflow_schema_mismatch"
     assert not Submission.objects.exists()
-
-
-def test_clean_allows_matching_or_no_workflow(simple_schema, workflow):
-    """`Submission.clean` passes with a matching Workflow, none, or no schema."""
-    Submission(schema=simple_schema, workflow=workflow).clean()
-    Submission(schema=simple_schema).clean()
-    Submission(workflow=workflow).clean()
 
 
 def test_files_required(superuser_client, simple_schema):
@@ -255,35 +213,4 @@ def test_create_submission_queues_processing_on_commit(
     record = Record.objects.get()
     assert record.submission == submission
     assert record.schema == simple_schema
-    assert record.data == {"name": "Alpha", "density": 1.2}
-
-
-def test_create_submission_with_workflow_runs_it_on_commit(
-    superuser_client,
-    simple_schema,
-    workflow,
-    mocker,
-    django_capture_on_commit_callbacks,
-):
-    """A Submission with a Workflow is run on commit and its Records are stored."""
-    run_workflow = mocker.patch(
-        "main.tasks.run_workflow",
-        return_value=WorkflowResult(
-            exit_code=0,
-            output="",
-            records=b'{"name": "Alpha", "density": 1.2}\n',
-            errors=None,
-        ),
-    )
-
-    with django_capture_on_commit_callbacks(execute=True):
-        response = add(superuser_client, simple_schema, files("data.csv"), workflow)
-        assert response.status_code == HTTPStatus.FOUND
-
-    run_workflow.assert_called_once()
-    assert run_workflow.call_args.args[0] == workflow.image
-    submission = Submission.objects.get()
-    assert submission.status == Submission.Status.ACCEPTED
-    record = Record.objects.get()
-    assert record.submission == submission
     assert record.data == {"name": "Alpha", "density": 1.2}

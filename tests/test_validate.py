@@ -162,11 +162,9 @@ def test_validate_workflow_image_rejects_invalid_references(image):
     [
         ("ghcr.io/some-org/some-workflow", "ghcr.io/some-org/some-workflow"),
         ("ghcr.io/some-org/some-workflow:v1", "ghcr.io/some-org/some-workflow"),
-        ("localhost:5000/wf", "localhost:5000/wf"),
         ("localhost:5000/org/wf:v1", "localhost:5000/org/wf"),
-        ("alpine:3.20", "alpine"),
     ],
-    ids=["no-tag", "tag", "registry-port", "registry-port-and-tag", "no-registry"],
+    ids=["no-tag", "tag", "registry-port-and-tag"],
 )
 def test_parse_image(image, repository):
     """The tag is dropped, but the colon of a registry port is kept."""

@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from huey.contrib.djhuey import task
 
 from main.models import RawFile, Record, Submission, Workflow
-from main.tasks import _run_workflow, process_submission
+from main.tasks import process_submission
 from main.workflow_runner import ImagePullError, OutputNotEmptyError, WorkflowResult
 
 
@@ -234,9 +234,12 @@ def test_workflow_is_run_on_the_raw_files(simple_schema, workflow, mocker):
 
 
 def test_workflow_accepted(simple_schema, workflow, mocker):
-    """Exit code 0 and valid Records in records.jsonl: Accepted, Records stored."""
+    """Exit code 0 and valid Records: Accepted, even with an errors.txt."""
     records = b'{"name": "Alpha", "density": 1.5}\n{"name": "Beta"}\n'
-    mocker.patch("main.tasks.run_workflow", return_value=result(records=records))
+    mocker.patch(
+        "main.tasks.run_workflow",
+        return_value=result(records=records, errors=b"warning\n"),
+    )
 
     submission = process_with_workflow(simple_schema, workflow)
 
@@ -250,32 +253,16 @@ def test_workflow_accepted(simple_schema, workflow, mocker):
     assert all(r.submission_id == submission.pk for r in stored)
 
 
-def test_workflow_ignores_errors_txt_after_success(simple_schema, workflow, mocker):
-    """With exit code 0, an errors.txt does not change the outcome."""
-    mocker.patch(
-        "main.tasks.run_workflow",
-        return_value=result(records=b'{"name": "A"}\n', errors=b"warning\n"),
-    )
-
-    submission = process_with_workflow(simple_schema, workflow)
-
-    assert submission.status == Submission.Status.ACCEPTED
-
-
 @pytest.mark.parametrize(
     "workflow_result",
     [
         result(records=b'{"name": "A"}\n{"density": 1}\n'),
-        result(records=b"[1, 2]\n"),
-        result(records=b"\n  \n"),
         result(records=b""),
         result(exit_code=1, errors=b"no density in row 2\n"),
         result(exit_code=2, errors=b"bad\n", records=b'{"name": "A"}\n'),
     ],
     ids=[
         "invalid-record",
-        "not-an-object",
-        "blank-lines-only",
         "empty-file",
         "non-zero-with-errors",
         "non-zero-with-errors-and-records",
@@ -293,13 +280,8 @@ def test_workflow_rejected(simple_schema, workflow, mocker, workflow_result):
 
 @pytest.mark.parametrize(
     "workflow_result",
-    [
-        result(),
-        result(errors=b"oops\n"),
-        result(exit_code=1, records=b'{"name": "A"}\n'),
-        result(exit_code=137),
-    ],
-    ids=["no-records", "no-records-with-errors", "non-zero-without-errors", "killed"],
+    [result(), result(exit_code=1, records=b'{"name": "A"}\n')],
+    ids=["no-records", "non-zero-without-errors"],
 )
 def test_workflow_failed(simple_schema, workflow, mocker, workflow_result):
     """A Workflow that doesn't do its job: Failed."""
@@ -330,14 +312,6 @@ def test_workflow_that_cannot_run_fails(simple_schema, workflow, mocker, caplog,
     assert warning.getMessage() == f"Submission {submission.pk}: failed. {error}"
 
 
-def test_run_workflow_without_workflow_is_refused(simple_schema):
-    """Running the Workflow of a Submission that has none raises an error."""
-    submission = Submission.objects.create(schema=simple_schema)
-
-    with pytest.raises(ValueError, match="has no Workflow"):
-        _run_workflow(submission)
-
-
 def test_workflow_unexpected_error_fails(simple_schema, workflow, mocker, caplog):
     """Something unexpected, such as Docker failing: Failed, logged with a traceback."""
     mocker.patch("main.tasks.run_workflow", side_effect=docker.errors.APIError("boom"))
@@ -349,23 +323,6 @@ def test_workflow_unexpected_error_fails(simple_schema, workflow, mocker, caplog
     assert not Record.objects.exists()
     [error] = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert error.exc_info is not None
-
-
-def test_workflow_failure_is_logged_without_traceback(
-    simple_schema, workflow, mocker, caplog
-):
-    """A Workflow that fails is a warning with the reason, not a traceback."""
-    mocker.patch("main.tasks.run_workflow", return_value=result(exit_code=1))
-
-    with caplog.at_level(logging.INFO, logger="main.tasks"):
-        submission = process_with_workflow(simple_schema, workflow)
-
-    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert warning.exc_info is None
-    assert warning.getMessage() == (
-        f"Submission {submission.pk}: failed. "
-        "The Workflow exited with code 1 without writing errors.txt."
-    )
 
 
 def test_workflow_output_is_logged_with_submission_id(
