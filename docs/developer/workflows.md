@@ -81,12 +81,14 @@ status: Pending, Running, Accepted, Rejected or Failed. For the PoC only the sta
 stored, and only members of the Admin group can make and view Submissions. A data
 migration gives the group the permissions it needs.
 
-A Submission without a Workflow accepts two kinds of file, which can be mixed:
+A Submission without a Workflow accepts two kinds of files:
 
 - `.jsonl` files, with one candidate Record per line. This is the preferred format for
   many Records. Blank lines are skipped.
 - `.json` files, holding one candidate Record or a list of them. The list form is useful
   when Records are too big to read on one line.
+
+A Submission can contain one or both file types.
 
 Extensions are not case-sensitive. The Submission is Rejected if any file has another
 extension or isn't valid JSON, if any candidate Record isn't a JSON object or doesn't
