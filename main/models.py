@@ -256,16 +256,16 @@ class Workflow(models.Model):
         )
 
 
-# No workflows exist yet
-WORKFLOW_CHOICES: list[tuple[str, str]] = [("", "No workflow")]
-
-
 class Submission(models.Model):
     """A set of Raw Files submitted for processing against a Registered Schema.
 
     A new submission starts as `Pending`, moves to `Running` when picked up by
     the background worker (`main.tasks.process_submission`), and finishes as
     `Accepted`, `Rejected` or `Failed`.
+
+    A submission may name a `Workflow` to process it with. The Workflow must be
+    registered for the submission's schema, which `clean` checks. A Workflow used by
+    a submission cannot be deleted.
     """
 
     class Status(models.TextChoices):
@@ -282,16 +282,44 @@ class Submission(models.Model):
         on_delete=models.PROTECT,
         help_text="The schema that this submission is for.",
     )
-    workflow = models.CharField(
-        max_length=100,
-        choices=WORKFLOW_CHOICES,
+    workflow = models.ForeignKey(
+        Workflow,
+        on_delete=models.PROTECT,
+        null=True,
         blank=True,
-        default="",
-        help_text="The workflow to process this submission with, if any.",
+        related_name="submissions",
+        help_text="The Workflow to process this submission with, if any.",
     )
     status = models.CharField(
         max_length=20, choices=Status, default=Status.PENDING, editable=False
     )
+
+    def clean(self) -> None:
+        """Check that the Workflow, if any, is registered for the submission's schema.
+
+        Raises:
+            ValidationError: If the Workflow's schema is not the submission's schema.
+        """
+        super().clean()
+        if (
+            self.workflow is not None
+            and self.schema_id is not None
+            and self.workflow.schema_id != self.schema_id
+        ):
+            raise ValidationError(
+                {
+                    "workflow": ValidationError(
+                        "This Workflow is registered for the schema "
+                        "%(workflow_schema)s, not %(schema)s. Choose a Workflow "
+                        "registered for %(schema)s, or no Workflow.",
+                        code="workflow_schema_mismatch",
+                        params={
+                            "workflow_schema": self.workflow.schema.name,
+                            "schema": self.schema.name,
+                        },
+                    )
+                }
+            )
 
     def __str__(self) -> str:
         """Return a string representation of the submission."""

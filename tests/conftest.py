@@ -3,7 +3,7 @@
 import pytest
 from django.contrib.auth.models import Group
 
-from main.models import RegisteredSchema
+from main.models import RegisteredSchema, Workflow
 
 
 @pytest.fixture(autouse=True)
@@ -65,3 +65,13 @@ def simple_jsonschema():
 def simple_schema(simple_jsonschema, db):
     """A simple RegisteredSchema for testing."""
     return RegisteredSchema.objects.create(name="Simple", definition=simple_jsonschema)
+
+
+@pytest.fixture
+def workflow(simple_schema):
+    """A Workflow registered for `simple_schema`."""
+    return Workflow.objects.create(
+        name="Parser v1",
+        image=f"ghcr.io/some-org/some-workflow@sha256:{'a' * 64}",
+        schema=simple_schema,
+    )

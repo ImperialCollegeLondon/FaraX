@@ -3,11 +3,14 @@
 from http import HTTPStatus
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
 from django.urls import reverse
 
-from main.models import RawFile, Record, Submission
+from main.models import RawFile, Record, RegisteredSchema, Submission, Workflow
+
+VALID_IMAGE = f"ghcr.io/some-org/some-workflow@sha256:{'a' * 64}"
 
 
 @pytest.fixture(autouse=True)
@@ -21,11 +24,18 @@ def files(*names: str, content: bytes = b"a,b\r\n1,2\r\n"):
     return [SimpleUploadedFile(name, content) for name in names]
 
 
-def add(client, schema, uploads):
-    """Post the add form."""
-    return client.post(
-        reverse("admin:main_submission_add"), {"schema": schema.pk, "uploads": uploads}
-    )
+def add(client, schema, uploads, workflow=None):
+    """Post the add form, optionally choosing a Workflow."""
+    data = {"schema": schema.pk, "uploads": uploads}
+    if workflow is not None:
+        data["workflow"] = workflow.pk
+    return client.post(reverse("admin:main_submission_add"), data)
+
+
+@pytest.fixture
+def other_schema(db):
+    """A second Registered Schema."""
+    return RegisteredSchema.objects.create(name="Other", definition={"type": "object"})
 
 
 def test_create_submission(superuser_client, simple_schema):
@@ -49,9 +59,92 @@ def test_workflow_is_optional(superuser_client, simple_schema):
     """A submission can be created with no workflow."""
     add(superuser_client, simple_schema, files("a.csv"))
 
-    assert Submission.objects.get().workflow == ""
+    assert Submission.objects.get().workflow is None
     form = superuser_client.get(reverse("admin:main_submission_add"))
     assert "No workflow" in form.content.decode()
+
+
+def test_create_submission_with_workflow(superuser_client, simple_schema, workflow):
+    """A Workflow registered for the chosen schema is saved with the submission."""
+    response = add(superuser_client, simple_schema, files("a.csv"), workflow)
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert Submission.objects.get().workflow == workflow
+
+
+def test_workflow_for_other_schema_refused(
+    superuser_client, simple_schema, other_schema
+):
+    """A Workflow for a different schema is refused and nothing is saved."""
+    foreign = Workflow.objects.create(
+        name="Other parser", image=VALID_IMAGE, schema=other_schema
+    )
+
+    response = add(superuser_client, simple_schema, files("a.csv"), foreign)
+
+    assert response.status_code == HTTPStatus.OK
+    error = response.context["adminform"].errors.as_data()["workflow"][0]
+    assert error.code == "workflow_schema_mismatch"
+    assert "Other" in error.messages[0]
+    assert "Simple" in error.messages[0]
+    assert not Submission.objects.exists()
+    assert not RawFile.objects.exists()
+
+
+def test_workflow_option_label_shows_schema(superuser_client, workflow):
+    """The add form labels each Workflow with its schema."""
+    form = superuser_client.get(reverse("admin:main_submission_add"))
+
+    assert "Parser v1 (Simple)" in form.content.decode()
+
+
+def test_submission_view_shows_workflow(superuser_client, simple_schema, workflow):
+    """The page of a submission shows the name of its Workflow."""
+    add(superuser_client, simple_schema, files("a.csv"), workflow)
+    submission = Submission.objects.get()
+
+    response = superuser_client.get(
+        reverse("admin:main_submission_change", args=[submission.pk])
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Parser v1" in response.content.decode()
+
+
+def test_workflow_in_submission_cannot_be_deleted(
+    superuser_client, simple_schema, workflow
+):
+    """A Workflow used by a submission is protected from deletion."""
+    add(superuser_client, simple_schema, files("a.csv"), workflow)
+
+    with pytest.raises(ProtectedError):
+        workflow.delete()
+    response = superuser_client.post(
+        reverse("admin:main_workflow_delete", args=[workflow.pk]), {"post": "yes"}
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert Workflow.objects.filter(pk=workflow.pk).exists()
+
+
+def test_clean_refuses_workflow_for_other_schema(simple_schema, other_schema):
+    """`Submission.clean` flags a Workflow registered for a different schema."""
+    foreign = Workflow.objects.create(
+        name="Other parser", image=VALID_IMAGE, schema=other_schema
+    )
+    submission = Submission(schema=simple_schema, workflow=foreign)
+
+    with pytest.raises(ValidationError) as excinfo:
+        submission.clean()
+
+    assert excinfo.value.error_dict["workflow"][0].code == "workflow_schema_mismatch"
+
+
+def test_clean_allows_matching_or_no_workflow(simple_schema, workflow):
+    """`Submission.clean` passes with a matching Workflow, none, or no schema."""
+    Submission(schema=simple_schema, workflow=workflow).clean()
+    Submission(schema=simple_schema).clean()
+    Submission(workflow=workflow).clean()
 
 
 def test_files_required(superuser_client, simple_schema):
