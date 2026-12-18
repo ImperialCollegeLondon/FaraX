@@ -13,11 +13,11 @@ uv run pytest tests/test_farax.py::test_version   # single test
 uv run mypy .                        # type check
 uv run ruff check --fix . && uv run ruff format .
 uv run pre-commit run --all-files    # all linters
-uv run mkdocs build --strict         # docs (needs the `doc` group)
+uv run zensical build --strict       # docs (needs the `doc` group)
 ```
 
 Running the app, PostgreSQL and Docker Compose are covered in `docs/developer/index.md`.
-CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18` service), and a strict mkdocs build.
+CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18` service), and a strict zensical build.
 
 ## Conventions
 
@@ -33,8 +33,9 @@ CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18`
   `Returns` and `Raises` sections, not just a summary line.
 - **Doctests run**: pytest uses `--doctest-modules`, so examples in docstrings are
   executed (`docs/` and `farax/settings/production.py` are ignored).
-- **Docs**: API reference pages are generated from docstrings by `docs/gen_ref_nav.py`
-  (mkdocs-gen-files + mkdocstrings), so docstrings are user-facing.
+- **Docs**: API reference pages are generated from docstrings by the `api-autonav`
+  plugin (configured in `zensical.toml`, rendered with mkdocstrings), so docstrings are
+  user-facing.
 - Markdown must pass markdownlint (`.markdownlint.yaml`); spelling checked by codespell
   (allowlist in `.codespell_ignore.txt`). Add entries as appropriate.
 - Manage dependencies with `uv add` / `uv remove` (`--dev` or `--group <name>`) rather
@@ -53,6 +54,8 @@ CI (`.github/workflows/ci.yml`) runs `mypy .`, `pytest` (against a `postgres:18`
 
 - Implement tickets in feature branches off `main`, each in its own git worktree,
   keeping the developer's checkout untouched. Stage files by path (`git add <paths>`).
+- Write pull request descriptions using `.github/PULL_REQUEST_TEMPLATE.md`, not any
+  other structure.
 - Implement with lighter-weight models (not Opus). Review with a model from a different
   vendor to the implementer, e.g. review Anthropic models with OpenAI models.
 

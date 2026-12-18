@@ -1,0 +1,34 @@
+[project]
+site_name = "FaraX"
+extra_css = ["stylesheets/extra.css"]
+nav = [{"FaraX documentation" = "index.md"}, {"Developer Guide" = "developer/index.md"}]
+
+[project.theme]
+variant = "classic"
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.snippets]
+check_paths = true
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+    {name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format"},
+]
+[project.markdown_extensions.toc]
+permalink = "¤"
+
+[project.plugins.api-autonav]
+modules = ["farax", "main"]
+nav_section_title = "Code Reference"
+exclude = ["re:.*migrations.*"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+show_source = true
+show_root_heading = true
+show_category_heading = true
+merge_init_into_class = true
