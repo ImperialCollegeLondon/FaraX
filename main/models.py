@@ -150,6 +150,14 @@ class Record(models.Model):
         on_delete=models.PROTECT,
         help_text="The schema that this record conforms to.",
     )
+    submission = models.ForeignKey(
+        "Submission",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="records",
+        help_text="The submission that produced this record, if any.",
+    )
     data = models.JSONField()
 
     def save(
@@ -255,8 +263,9 @@ WORKFLOW_CHOICES: list[tuple[str, str]] = [("", "No workflow")]
 class Submission(models.Model):
     """A set of Raw Files submitted for processing against a Registered Schema.
 
-    A new submission is `Pending`. Nothing processes submissions yet, so the other
-    statuses are defined but not used.
+    A new submission starts as `Pending`, moves to `Running` when picked up by
+    the background worker (`main.tasks.process_submission`), and finishes as
+    `Accepted`, `Rejected` or `Failed`.
     """
 
     class Status(models.TextChoices):
