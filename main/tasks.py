@@ -107,6 +107,13 @@ def process_submission(submission_id: int) -> None:
         submission_id: Primary key of the Submission to process.
     """
     submission = Submission.objects.select_related("schema").get(pk=submission_id)
+    if submission.status != Submission.Status.PENDING:
+        logger.warning(
+            "Submission %s status is '%s'. Must be 'pending'. Exiting.",
+            submission_id,
+            submission.status,
+        )
+        return
     submission.status = Submission.Status.RUNNING
     submission.save(update_fields=["status"])
 

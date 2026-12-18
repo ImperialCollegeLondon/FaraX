@@ -25,9 +25,11 @@ def test_task_runs_immediately_without_worker():
     assert simple_task()() == "Print simple output"
 
 
-def _make_submission(schema, files: list[tuple[str, bytes]]) -> Submission:
+def _make_submission(
+    schema, files: list[tuple[str, bytes]], status=Submission.Status.PENDING
+) -> Submission:
     """Create a pending Submission with the given Raw Files in the File Store."""
-    submission = Submission.objects.create(schema=schema)
+    submission = Submission.objects.create(schema=schema, status=status)
     for name, content in files:
         RawFile.objects.create(
             submission=submission,
@@ -160,4 +162,22 @@ def test_process_submission_rejected_after_flushed_batch_keeps_no_records(
 
     submission.refresh_from_db()
     assert submission.status == Submission.Status.REJECTED
+    assert not Record.objects.exists()
+
+
+def test_process_submission_non_pending_submission(simple_schema):
+    """A non-pending submission should refuse to process."""
+    submission = _make_submission(
+        simple_schema,
+        [
+            ("a.json", b'{"name": "Alpha", "density": 1.5}'),
+            ("b.jsonl", b'{"name": "Beta"}\n{"name": "Gamma", "density": 2.0}\n'),
+        ],
+        status=Submission.Status.FAILED,
+    )
+
+    process_submission(submission.pk)
+
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.FAILED
     assert not Record.objects.exists()
