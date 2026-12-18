@@ -203,12 +203,14 @@ uv run mkdocs serve              # preview the documentation
 - [Contributing](contributing.md): the contribution workflow.
 - [Schema registry design](schema-registry.md): the proposed approach for registering JSON Schemas.
 - [Workflow and Submission design](workflows.md): the proposed approach for processing submitted data with Workflows.
+- [API design](api.md): the proposed API for submitting data from scripts.
 - [Deployment](deployment.md): the deployment instructions using docker-compose.
 - Architecture decision records:
     - [0001 Single repository for all components](../adr/0001-single-repository.md)
     - [0002 PostgreSQL in production, SQLite tolerated for local development](../adr/0002-postgresql-with-sqlite-for-local-development.md)
     - [0003 Raw Files are kept in a File Store, not the database](../adr/0003-raw-files-in-file-store.md)
     - [0004 Registered Schema definitions are immutable (proposed)](../adr/0004-immutable-registered-schemas.md)
+    - [0007 Django Ninja for the API](../adr/0007-django-ninja-for-the-api.md)
 
 [WhiteNoise]: https://whitenoise.readthedocs.io/
 [Install uv]: https://docs.astral.sh/uv/getting-started/installation/
