@@ -122,6 +122,17 @@ reads its Raw Files through Django's storage API, checks them with
   Store, or a database error mid-save); any partial writes are rolled back and nothing
   is stored.
 
+The Raw Files of `Rejected` and `Failed` Submissions are deleted from the File Store as
+soon as the Submission finishes (`_delete_raw_files` in `main/tasks.py`). The Submission,
+its status and the `RawFile` rows are kept, so the file names are still listed, but each
+row's `file` is cleared. A file that cannot be deleted is logged and skipped. Raw Files of `Accepted` Submissions are always kept.
+
+If the worker stops mid-run, its Submission stays `Running` because nothing detects
+this in the PoC. `SubmissionAdmin` has a "Mark as failed" action for staff users. It
+changes only Running Submissions to `Failed`, leaves others unchanged and warns the
+Admin how many were skipped. It changes only the status, so Raw Files are not deleted,
+and what happens if the run later finishes is left for later.
+
 ## Checking candidate Records
 
 `main.validate.check_candidate_records` takes a schema definition and the name and

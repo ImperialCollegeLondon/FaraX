@@ -149,3 +149,59 @@ def test_create_submission_queues_processing_on_commit(
     assert record.submission == submission
     assert record.schema == simple_schema
     assert record.data == {"name": "Alpha", "density": 1.2}
+
+
+def _mark_as_failed(client, *submissions):
+    """Run the "Mark as failed" action on the given submissions."""
+    return client.post(
+        reverse("admin:main_submission_changelist"),
+        {"action": "mark_as_failed", "_selected_action": [s.pk for s in submissions]},
+        follow=True,
+    )
+
+
+def test_mark_as_failed_only_changes_running(superuser_client, simple_schema):
+    """Running submissions become Failed; others are unchanged and the Admin is told."""
+    submissions = {
+        status: Submission.objects.create(schema=simple_schema, status=status)
+        for status in Submission.Status
+    }
+
+    response = _mark_as_failed(superuser_client, *submissions.values())
+
+    for status, submission in submissions.items():
+        submission.refresh_from_db()
+        expected = (
+            Submission.Status.FAILED if status == Submission.Status.RUNNING else status
+        )
+        assert submission.status == expected
+    messages = [str(m) for m in response.context["messages"]]
+    assert "Marked 1 running submission(s) as failed." in messages
+    assert any("4 selected submission(s) were not running" in m for m in messages)
+
+
+def test_mark_as_failed_keeps_raw_files(superuser_client, simple_schema):
+    """Marking as failed changes only the status."""
+    submission = Submission.objects.create(
+        schema=simple_schema, status=Submission.Status.RUNNING
+    )
+    RawFile.objects.create(
+        submission=submission, file=SimpleUploadedFile("a.json", b"{}"), name="a.json"
+    )
+
+    _mark_as_failed(superuser_client, submission)
+
+    assert submission.raw_files.count() == 1
+
+
+def test_mark_as_failed_available_to_admin_group(client, group_admin, simple_schema):
+    """Members of the Admin group can use the action."""
+    submission = Submission.objects.create(
+        schema=simple_schema, status=Submission.Status.RUNNING
+    )
+    client.force_login(group_admin)
+
+    _mark_as_failed(client, submission)
+
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.FAILED

@@ -181,3 +181,50 @@ def test_process_submission_non_pending_submission(simple_schema):
     submission.refresh_from_db()
     assert submission.status == Submission.Status.FAILED
     assert not Record.objects.exists()
+
+
+def _stored_names(submission) -> list[str]:
+    """Return the names of the Submission's files still in the File Store."""
+    return [
+        raw.file.name
+        for raw in submission.raw_files.all()
+        if raw.file.storage.exists(raw.file.name)
+    ]
+
+
+def test_raw_files_kept_when_accepted(simple_schema):
+    """Raw Files of an Accepted Submission stay in the File Store."""
+    submission = _make_submission(simple_schema, [("a.json", b'{"name": "Alpha"}')])
+
+    process_submission(submission.pk)
+
+    assert len(_stored_names(submission)) == 1
+
+
+def test_raw_files_deleted_when_rejected(simple_schema, tmp_path):
+    """Raw Files of a Rejected Submission are deleted; the Submission is kept."""
+    submission = _make_submission(simple_schema, [("a.json", b'{"density": 1.0}')])
+
+    process_submission(submission.pk)
+
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.REJECTED
+    assert [r.name for r in submission.raw_files.all()] == ["a.json"]
+    assert not any(tmp_path.rglob("a*.json"))
+
+
+def test_raw_files_deleted_when_failed(simple_schema, tmp_path):
+    """Raw Files of a Failed Submission are deleted, even if one is already missing."""
+    submission = _make_submission(
+        simple_schema,
+        [("a.json", b'{"name": "Alpha"}'), ("b.json", b'{"name": "Beta"}')],
+    )
+    missing = submission.raw_files.get(name="a.json")
+    missing.file.storage.delete(missing.file.name)
+
+    process_submission(submission.pk)
+
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.FAILED
+    assert sorted(r.name for r in submission.raw_files.all()) == ["a.json", "b.json"]
+    assert not any(tmp_path.rglob("b*.json"))

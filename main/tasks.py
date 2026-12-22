@@ -90,6 +90,26 @@ def _store_submission_records(submission: Submission) -> int:
     return total_records
 
 
+def _delete_raw_files(submission: Submission) -> None:
+    """Delete a Submission's Raw Files from the File Store, keeping their names.
+
+    The `RawFile` rows stay, with their `name`, but their `file` is cleared.
+
+    A file that cannot be deleted is logged and skipped, so cleaning up never
+    changes the outcome of the Submission.
+
+    Args:
+        submission: The Rejected or Failed Submission whose Raw Files to remove.
+    """
+    for raw_file in submission.raw_files.all():
+        try:
+            raw_file.file.delete(save=True)
+        except Exception:
+            logger.exception(
+                "Could not delete Raw File %s from the File Store.", raw_file.pk
+            )
+
+
 @task()
 def process_submission(submission_id: int) -> None:
     """Process a Submission in the background and store its candidate Records.
@@ -102,6 +122,9 @@ def process_submission(submission_id: int) -> None:
     - Rejected: the files fail validation; nothing is stored.
     - Failed: an unexpected error occurred (for example a missing Raw File or a
       database error); nothing is stored.
+
+    The Raw Files of Rejected and Failed Submissions are deleted once the
+    Submission finishes; those of Accepted Submissions are kept.
 
     Args:
         submission_id: Primary key of the Submission to process.
@@ -127,10 +150,12 @@ def process_submission(submission_id: int) -> None:
             submission_id,
             " ".join(error.messages),
         )
+        _delete_raw_files(submission)
     except Exception:
         submission.status = Submission.Status.FAILED
         submission.save(update_fields=["status"])
         logger.exception("Submission %s failed unexpectedly.", submission_id)
+        _delete_raw_files(submission)
     else:
         logger.info(
             "Submission %s accepted (%d record(s) stored).",

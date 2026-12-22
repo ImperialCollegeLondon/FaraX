@@ -11,7 +11,7 @@ There are three kinds of account:
 import json
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin.options import Action, ActionLocation
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.models import Group
@@ -208,6 +208,7 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
     list_filter = ("status",)
     search_fields = ("schema__name",)
     readonly_fields = ("status", "file_names")
+    actions = ("mark_as_failed",)
 
     def get_form(
         self,
@@ -263,6 +264,42 @@ class SubmissionAdmin(admin.ModelAdmin[Submission]):
     ) -> bool:
         """Submissions cannot be deleted."""
         return False
+
+    def has_mark_as_failed_permission(self, request: HttpRequest) -> bool:
+        """Any staff user who can reach the admin site may mark Submissions failed."""
+        return request.user.is_staff
+
+    @admin.action(
+        description="Mark selected Running submissions as failed",
+        permissions=["mark_as_failed"],
+    )
+    def mark_as_failed(
+        self, request: HttpRequest, queryset: QuerySet[Submission]
+    ) -> None:
+        """Mark Running submissions as Failed, leaving all others unchanged.
+
+        Only the status changes; Raw Files are not deleted.
+
+        Args:
+            request: The current request.
+            queryset: The selected Submissions.
+        """
+        total = queryset.count()
+        updated = queryset.filter(status=Submission.Status.RUNNING).update(
+            status=Submission.Status.FAILED
+        )
+        if updated:
+            self.message_user(
+                request, f"Marked {updated} running submission(s) as failed."
+            )
+        skipped = total - updated
+        if skipped:
+            self.message_user(
+                request,
+                f"{skipped} selected submission(s) were not running and were left "
+                "unchanged.",
+                level=messages.WARNING,
+            )
 
     @admin.display(description="Files")
     def file_names(self, obj: Submission) -> str:
